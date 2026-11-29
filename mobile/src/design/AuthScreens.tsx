@@ -1,6 +1,6 @@
 import { toast } from "./toast-service";
 import { BrandMark } from './BrandMark';
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   useWindowDimensions,
@@ -17,6 +17,7 @@ import { ArrowRight, Bike, CheckCircle2, WashingMachine, Sparkles, Store } from 
 import { type Href, router, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "../store/authStore";
+import { needsProfileOnboarding } from "../navigation/profile-onboarding";
 import {
   Asset,
   Brand,
@@ -28,22 +29,51 @@ import {
   usePalette,
   styles,
 } from "./ui";
-import { api, fail, go, replaceFlow, unavailable, notify, message, type Profile } from "./data";
+import { api, go, replaceFlow, unavailable, notify, message, type Profile } from "./data";
 
-import { AddressFields, FormError } from "./AddressFields";
-import { addressValues, addressError, addressPayload } from "./address";
+import { FormError } from "./AddressFields";
 import PickerField from "./PickerField";
 import { signupError, validBirthdate } from "./form-values";
 
 export function OnboardingScreen({ how = false }: { how?: boolean }) {
   const palette = usePalette();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const desktop = width >= 900;
+  const steps = ["Book a Service", "Rider Pickup", "Fresh Delivery"];
+  const actions = <View style={{ gap: 10, paddingBottom: desktop ? 24 : 28 }}>
+    <Button title="Browse shops" color="white" textColor={palette.primary} onPress={() => router.replace("/(user)/shops")} style={desktop ? { alignSelf: "center", width: "100%", maxWidth: 520 } : undefined} />
+    <View style={[styles.between, { flexWrap: "wrap", justifyContent: "center" }]}>
+      <Pressable accessibilityRole="button" onPress={() => router.push("/(auth)/login")} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}>
+        <Txt style={{ color: "rgba(255,255,255,.9)", fontSize: 13 }}>Sign in or create an account</Txt>
+      </Pressable>
+      <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: "/(auth)/login", params: { intent: "shop" } })} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}>
+        <Txt style={{ color: "rgba(255,255,255,.9)", fontSize: 13 }}>Register a laundry shop</Txt>
+      </Pressable>
+      {!how && <Pressable accessibilityRole="button" onPress={() => go("how-it-works")} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}>
+        <Txt style={{ color: "rgba(255,255,255,.7)", fontSize: 13 }}>How it works</Txt>
+      </Pressable>}
+    </View>
+  </View>;
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: palette.welcome }}>
-      <View style={{ flex: 1, width: "100%", maxWidth: 1240, alignSelf: "center", paddingHorizontal: desktop ? 64 : 24, paddingTop: desktop ? 72 : 60, paddingBottom: 20 }}>
-       <View style={{ flex: 1, flexDirection: desktop ? "row" : "column", alignItems: desktop ? "center" : "stretch", gap: desktop ? 52 : 0 }}>
-        <View style={{ flex: desktop ? 1 : undefined, minWidth: 0 }}>
+      <View style={{ flex: 1, width: "100%", maxWidth: desktop ? 1440 : undefined, alignSelf: "center", paddingHorizontal: desktop ? 56 : 24, paddingTop: desktop ? 28 : 60 }}>
+        {desktop ? <>
+          <View style={{ flex: 1, minHeight: 0, flexDirection: "row", alignItems: "center", gap: 56 }}>
+            <View style={{ flex: 0.9, minWidth: 320, gap: 22, paddingVertical: 32 }}>
+              <Txt style={{ color: "white", fontSize: Math.min(48, Math.max(36, width * 0.035)), lineHeight: 1.15 * Math.min(48, Math.max(36, width * 0.035)), fontWeight: "700" }}>
+                {how ? "How It Works" : <>Welcome to{"\n"}LabaRide!</>}
+              </Txt>
+              {how ? <View style={{ gap: 18 }}>{steps.map((text, index) => <View key={text} style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+                <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: "rgba(255,255,255,.16)", borderWidth: 1, borderColor: "rgba(255,255,255,.35)", alignItems: "center", justifyContent: "center" }}><Txt style={{ color: "white", fontWeight: "700" }}>{index + 1}</Txt></View>
+                <Txt style={{ color: "white", fontSize: 19, fontWeight: "500" }}>{text}</Txt>
+              </View>)}</View> : <Txt style={{ color: "white", fontSize: 18, lineHeight: 28, maxWidth: 460 }}>Find local laundry shops and manage your laundry in one place.</Txt>}
+            </View>
+            <View style={{ flex: 1.1, minWidth: 0, height: Math.min(height * 0.72, 700), justifyContent: "center", alignItems: "center" }}>
+              <Asset name={how ? "how.png" : "welcome.png"} style={{ width: "100%", height: "100%", maxWidth: 760 }} />
+            </View>
+          </View>
+          {actions}
+        </> : <>
         <Txt
           style={{
             color: "white",
@@ -56,7 +86,7 @@ export function OnboardingScreen({ how = false }: { how?: boolean }) {
         </Txt>
         {how ? (
           <View style={{ marginTop: 20, gap: 10 }}>
-            {["Book a Service", "Rider Pickup", "Fresh Delivery"].map(
+            {steps.map(
               (text) => (
                 <View key={text} style={styles.row}>
                   <View
@@ -79,25 +109,14 @@ export function OnboardingScreen({ how = false }: { how?: boolean }) {
             Find local laundry shops and manage your laundry in one place.
           </Txt>
         )}
+        <View style={{ flex: 1, minHeight: 180, marginVertical: 40, justifyContent: "center" }}>
+          <Asset
+            name={how ? "how.png" : "welcome.png"}
+            style={{ width: "100%", height: "100%" }}
+          />
         </View>
-        <View style={{ flex: 1, minHeight: desktop ? 420 : 220, marginVertical: desktop ? 0 : 24, justifyContent: "center", alignItems: "center" }}>
-          <Asset name={how ? "how.png" : "welcome.png"} style={{ width: "100%", height: desktop ? 480 : 260, maxWidth: desktop ? 560 : 440, flexGrow: 0 }} />
-        </View>
-       </View>
-        <View style={{ gap: 10, paddingBottom: desktop ? 12 : 0, alignItems: desktop ? "flex-start" : "stretch" }}>
-          <Button title="Browse shops" color="white" textColor={palette.primary} style={{ width: desktop ? 240 : "100%", minHeight: 54, borderRadius: 14 }} onPress={() => router.push("/(user)/home")} />
-          <View style={[styles.between, { flexWrap: "wrap", justifyContent: "center" }]}>
-            <Pressable accessibilityRole="button" onPress={() => router.push("/(auth)/login")} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}>
-              <Txt style={{ color: "rgba(255,255,255,.9)", fontSize: 13 }}>Sign in or create an account</Txt>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: "/(auth)/login", params: { intent: "shop" } })} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}>
-              <Txt style={{ color: "rgba(255,255,255,.9)", fontSize: 13 }}>Register a laundry shop</Txt>
-            </Pressable>
-            {!how && <Pressable accessibilityRole="button" onPress={() => go("how-it-works")} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}>
-              <Txt style={{ color: "rgba(255,255,255,.7)", fontSize: 13 }}>How it works</Txt>
-            </Pressable>}
-          </View>
-        </View>
+        {actions}
+        </>}
       </View>
     </SafeAreaView>
   );
@@ -105,7 +124,11 @@ export function OnboardingScreen({ how = false }: { how?: boolean }) {
 export function SplashDesign() {
   const palette = usePalette();
   const { user } = useAuthStore();
-  const proceed = () =>
+  const proceed = () => {
+    if (needsProfileOnboarding(user)) {
+      replaceFlow("user-details");
+      return;
+    }
     router.replace(
       user
         ? user.isAdmin ? "/admin" : user.isRider ? "/rider" : user.riderApplicationStatus ? "/rider-application" as Href : user.isShopOwner
@@ -113,6 +136,7 @@ export function SplashDesign() {
           : "/(user)/home"
         : "/(onboarding)/welcome",
     );
+  };
   useEffect(() => {
     const timer = setTimeout(proceed, 2000);
     return () => clearTimeout(timer);
@@ -173,6 +197,10 @@ export function LoginDesign({ initialSignup = false, initialRecovery = false }: 
       if (result.user.isAdmin) router.replace("/admin");
       else if (result.user.isRider) router.replace("/rider");
       else if (result.user.riderApplicationStatus) router.replace("/rider-application" as Href);
+      else if (needsProfileOnboarding(result.user)) replaceFlow("user-details", {
+        ...(params.intent === "shop" ? { intent: "shop" } : {}),
+        ...(returnShopId ? { returnShopId } : {}),
+      });
       else if (result.user.isShopOwner) router.replace("/shop/home");
       else if (params.intent === "shop") replaceFlow("register-shop");
       else if (returnShopId) router.replace({ pathname: "/(user)/shops/[id]", params: { id: returnShopId } });
@@ -317,38 +345,49 @@ function SignupForm({ shopSignup, returnShopId }: { shopSignup: boolean; returnS
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
+  const cache = useQueryClient();
   async function submit() {
-    if (busy) return;
+    if (submitting.current) return;
     const validation = signupError({ name, email, password, confirmPassword });
     if (validation) { setError(validation); return; }
     setError(null);
+    submitting.current = true;
     setBusy(true);
     try {
       const result = await api.post<{ user: Profile; token: string }>(
         "/auth/signup",
         { name: name.trim(), email: email.trim(), password, confirmPassword },
       );
+      cache.clear();
       await useAuthStore.getState().setAuth(result.user, result.token);
-      if (shopSignup) replaceFlow("register-shop");
-      else if (returnShopId) router.replace({ pathname: "/(user)/shops/[id]", params: { id: returnShopId } });
-      else router.replace("/(user)/home");
+      replaceFlow("user-details", {
+        ...(shopSignup ? { intent: "shop" } : {}),
+        ...(returnShopId ? { returnShopId } : {}),
+      });
     } catch (error) {
       setError(message(error));
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
   return (
     <View>
+        <Txt style={{ marginBottom: 16 }}>All fields marked * are required.</Txt>
         <Field
-          label="Name"
+          label="Full name *"
+          accessibilityLabel="Full name"
+          accessibilityHint="Required"
           placeholder="Enter full name"
           value={name}
           onChangeText={setName}
           autoComplete="name"
         />
         <Field
-          label="Email"
+          label="Email *"
+          accessibilityLabel="Email"
+          accessibilityHint="Required"
           placeholder="Enter email"
           value={email}
           onChangeText={setEmail}
@@ -356,7 +395,9 @@ function SignupForm({ shopSignup, returnShopId }: { shopSignup: boolean; returnS
           keyboardType="email-address"
         />
         <Field
-          label="Password"
+          label="Password *"
+          accessibilityLabel="Password"
+          accessibilityHint="Required"
           placeholder="Enter password"
           value={password}
           onChangeText={setPassword}
@@ -364,7 +405,9 @@ function SignupForm({ shopSignup, returnShopId }: { shopSignup: boolean; returnS
           autoComplete="new-password"
         />
         <Field
-          label="Confirm Password"
+          label="Confirm Password *"
+          accessibilityLabel="Confirm Password"
+          accessibilityHint="Required"
           placeholder="Re-enter password"
           value={confirmPassword}
           onChangeText={setConfirmPassword}
@@ -383,88 +426,76 @@ function SignupForm({ shopSignup, returnShopId }: { shopSignup: boolean; returnS
   );
 }
 export function UserDetailsDesign() {
-  const [values, setValues] = useState<Record<string, string>>({
-    phone: "",
-    birthdate: "",
-    gender: "",
-    ...addressValues(),
-  });
+  const user = useAuthStore(state => state.user);
+  const params = useLocalSearchParams<{ intent?: string; returnShopId?: string }>();
+  const palette = usePalette();
+  const [name, setName] = useState(user?.name || "");
+  const [phone, setPhone] = useState(user?.phone || "");
+  const [birthdate, setBirthdate] = useState(user?.birthdate?.slice(0, 10) || "");
+  const [gender, setGender] = useState(user?.gender || "");
   const [error, setError] = useState<string | null>(null);
-  const [createShop, setCreateShop] = useState(false);
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
   const cache = useQueryClient();
   async function submit() {
-    if (busy) return;
-    const validation = !values.phone?.trim() || !values.birthdate || !values.gender ? "Please fill in your contact number, birthdate, and gender." :
-      !validBirthdate(values.birthdate) ? "Choose a valid birthdate that is not in the future." : addressError(values);
-    if (validation) { setError(validation); return; }
+    if (submitting.current) return;
+    const session = useAuthStore.getState();
+    if (!session.user || !session.token) {
+      router.replace("/(auth)/login");
+      return;
+    }
+    if (name.trim().length < 2) { setError("Enter your full name (at least 2 characters)."); return; }
+    if (!/^\+?[0-9][0-9\s()-]{8,19}$/.test(phone.trim())) {
+      setError("Enter a valid phone number.");
+      return;
+    }
+    if (gender !== "Male" && gender !== "Female") { setError("Select your sex assigned at birth."); return; }
+    if (!validBirthdate(birthdate)) { setError("Choose a valid birthdate that is not in the future."); return; }
     setError(null);
+    submitting.current = true;
     setBusy(true);
     try {
-      const user = await api.put<Profile>(
-        `/users/${useAuthStore.getState().user!.id}`,
-        { phone: values.phone, birthdate: values.birthdate, gender: values.gender, ...addressPayload(values) },
+      const profile = await api.put<Profile>(
+        `/users/${session.user.id}`,
+        { name: name.trim(), phone: phone.trim(), birthdate, gender },
       );
-      await useAuthStore
-        .getState()
-        .setAuth(user, useAuthStore.getState().token!);
-      await cache.invalidateQueries({ queryKey: ["user"] });
-      replaceFlow(createShop ? "register-shop" : "registration-complete");
+      await session.setAuth(profile, session.token);
+      cache.setQueryData(["user", profile.id], profile);
+      if (params.intent === "shop") replaceFlow("register-shop");
+      else if (/^\d+$/.test(params.returnShopId || "")) {
+        router.replace({ pathname: "/(user)/shops/[id]", params: { id: params.returnShopId! } });
+      } else router.replace(profile.isShopOwner ? "/shop/home" : "/(user)/home");
     } catch (error) {
       setError(message(error));
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
-  const field = (key: string, label: string, placeholder: string) => (
-    <Field
-      key={key}
-      label={label}
-      placeholder={placeholder}
-      value={values[key]}
-      onChangeText={(v) => setValues({ ...values, [key]: v })}
-      keyboardType={key === "phone" ? "phone-pad" : "default"}
-    />
-  );
   return (
-    <Screen>
-      <View style={{ padding: 8, paddingTop: 24 }}>
+    <Screen back={false} maxWidth={640}>
+      <View style={{ paddingVertical: 24, gap: 24 }}>
         <Brand compact />
-        <Txt style={[styles.title, { fontSize: 30, marginVertical: 24 }]}>
-          Set up your details
-        </Txt>
-        <Txt style={[styles.heading, { marginBottom: 16 }]}>
-          Personal Information
-        </Txt>
-        {field("phone", "Contact Number", "+63 9XX XXX XXXX")}
-        <PickerField label="Birthdate *" mode="date" value={values.birthdate} maximumDate={new Date()}
-          onChange={birthdate => setValues(current => ({ ...current, birthdate }))} />
-        <Txt style={styles.muted}>Gender</Txt>
-        <View style={[styles.row, { flexWrap: "wrap", marginBottom: 24 }]}>
-          {["Male", "Female", "Other"].map((g) => (
-            <Choice
-              key={g}
-              label={g}
-              selected={values.gender === g}
-              onPress={() => setValues({ ...values, gender: g })}
-            />
-          ))}
+        <View style={{ gap: 8 }}>
+          <Txt accessibilityRole="header" style={[styles.title, { fontSize: 30 }]}>Complete your profile</Txt>
+          <Txt style={{ color: palette.muted, fontSize: 16, lineHeight: 24 }}>Just a few basic details to get started.</Txt>
         </View>
-        <Txt style={[styles.heading, { marginBottom: 16 }]}>Address</Txt>
-        <AddressFields values={values} setValues={setValues} />
-        <Choice
-          square
-          label="Want to create a laundry shop?"
-          selected={createShop}
-          onPress={() => setCreateShop(!createShop)}
-        />
-        <FormError error={error} />
-        <Button
-          title={createShop ? "Next: Shop Setup" : "Complete Registration"}
-          busy={busy}
-          onPress={submit}
-          style={{ marginTop: 24 }}
-        />
+        <View style={{ backgroundColor: palette.white, borderWidth: 1, borderColor: palette.line, borderRadius: 20, padding: 20 }}>
+          <Txt style={{ color: palette.muted, marginBottom: 16 }}>All fields marked * are required.</Txt>
+          <Field label="Full name *" accessibilityLabel="Full name" accessibilityHint="Required" placeholder="Enter full name" value={name} onChangeText={setName} autoComplete="name" editable={!busy} />
+          <Field label="Email *" accessibilityLabel="Email" accessibilityHint="Required" value={user?.email || ""} keyboardType="email-address" autoCapitalize="none" autoComplete="email" editable={false} />
+          <Field label="Phone number *" accessibilityLabel="Phone number" accessibilityHint="Required" placeholder="e.g. 09123456789" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" editable={!busy} />
+          <PickerField label="Birthdate *" mode="date" value={birthdate} maximumDate={new Date()}
+            onChange={value => { if (!submitting.current) setBirthdate(value); }} />
+          <Txt style={{ fontWeight: "500", marginBottom: 8 }}>Sex assigned at birth *</Txt>
+          <View accessibilityRole="radiogroup" accessibilityLabel="Sex assigned at birth, required" style={{ gap: 4, marginBottom: 16 }}>
+            {["Male", "Female"].map(value => (
+              <Choice key={value} label={value} selected={gender === value} onPress={() => { if (!submitting.current) setGender(value); }} />
+            ))}
+          </View>
+          <FormError error={error} />
+          <Button title="Continue" busy={busy} onPress={submit} style={{ marginTop: 8 }} />
+        </View>
       </View>
     </Screen>
   );
@@ -483,25 +514,22 @@ export function SuccessDesign({
   purple?: boolean;
 }) {
   const palette = usePalette();
+  const { width } = useWindowDimensions();
+  const desktop = width >= 900;
   return (
-    <Screen scroll={false}>
-      <View style={[styles.grow, styles.center, { gap: 20, padding: 24 }]}>
-        <Asset
-          name={purple ? "DeclineOrderIcon/purplelogo.png" : "logosplash.jpg"}
-          size={140}
-        />
-        <Txt style={[styles.title, { textAlign: "center" }]}>{title}</Txt>
-        {subtitle && (
-          <Txt style={[styles.muted, { textAlign: "center" }]}>{subtitle}</Txt>
-        )}
-        {onPress && (
-          <Button
-            title={action}
-            color={palette.navy}
-            onPress={onPress}
-            style={{ width: "100%", marginTop: 20 }}
-          />
-        )}
+    <Screen scroll={false} maxWidth={desktop ? 900 : 1200} background={palette.welcome}>
+      <View style={[styles.grow, styles.center, { padding: desktop ? 32 : 24 }]}>
+        <View style={{ width: "100%", maxWidth: desktop ? 680 : undefined, alignItems: "center", gap: 20,
+          padding: desktop ? 48 : 0, borderRadius: 24, borderWidth: desktop ? 1 : 0,
+          borderColor: palette.line, backgroundColor: desktop ? "white" : "transparent" }}>
+          {desktop && !purple
+            ? <BrandMark size={112} />
+            : <Asset name={purple ? "DeclineOrderIcon/purplelogo.png" : "logosplash.jpg"} size={desktop ? 112 : 140} />}
+          <Txt style={[styles.title, { textAlign: "center", color: desktop ? palette.ink : "white" }]}>{title}</Txt>
+          {subtitle && <Txt style={[styles.muted, { textAlign: "center", maxWidth: 520, color: desktop ? palette.muted : "rgba(255,255,255,.88)" }]}>{subtitle}</Txt>}
+          {onPress && <Button title={action} color={desktop ? palette.navy : "white"} textColor={desktop ? undefined : palette.primary} onPress={onPress}
+            style={{ width: desktop ? 240 : "100%", minHeight: 52, marginTop: desktop ? 8 : 20 }} />}
+        </View>
       </View>
     </Screen>
   );

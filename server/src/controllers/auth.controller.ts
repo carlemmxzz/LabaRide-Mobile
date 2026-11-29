@@ -58,7 +58,7 @@ export class AuthController {
 
       return sendSuccess(res, {
         token,
-        user: { id: user.id, name: user.name, email: user.email, isShopOwner: user.isShopOwner, isAdmin: user.isAdmin, isRider: user.isRider }
+        user: { id: user.id, name: user.name, email: user.email, phone: user.phone, birthdate: user.birthdate, gender: user.gender, isShopOwner: user.isShopOwner, isAdmin: user.isAdmin, isRider: user.isRider }
       }, 'User registered successfully', 201);
 
     } catch (error) {
@@ -91,7 +91,7 @@ export class AuthController {
 
       return sendSuccess(res, {
         token,
-        user: { id: user.id, name: user.name, email: user.email, isShopOwner: user.isShopOwner, isAdmin: user.isAdmin, isRider: user.isRider, riderApplicationStatus: user.riderProfile?.applicationStatus }
+        user: { id: user.id, name: user.name, email: user.email, phone: user.phone, birthdate: user.birthdate, gender: user.gender, isShopOwner: user.isShopOwner, isAdmin: user.isAdmin, isRider: user.isRider, riderApplicationStatus: user.riderProfile?.applicationStatus }
       }, 'Login successful');
 
     } catch (error) {

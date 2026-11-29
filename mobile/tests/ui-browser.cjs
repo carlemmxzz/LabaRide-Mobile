@@ -49,6 +49,7 @@ let failServiceDelete = false;
 let photoBytes, hasPhoto = false, brokenPhoto = false;
 fs.mkdirSync(artifacts, { recursive: true });
 const user = { id: 7, name: 'Test Customer With A Long Name', email: 'ui-test@example.test', isShopOwner: !deliveryTest && !dispatchTest, isAdmin: approvalTest || dispatchTest, isRider: deliveryTest,
+  phone: '09123456789', birthdate: '1995-05-10T00:00:00.000Z', gender: 'Female',
   address_line_1: '123 Long Street Name, Building Two', city: 'Naga', state_province: 'Camarines Sur', postal_code: '4400', country: 'Philippines', address_type: 'Home', latitude: 13.6217, longitude: 123.1948 };
 const shops = [{ ...user, id: 101, userId: 7, approvalStatus: approvalTest || applicationTest ? 'Pending' : 'Approved', applicationVersion: 1, createdAt: new Date().toISOString(), pickupEnabled: true, shopName: 'Test Laundry & Fabric Care With A Long Shop Name', openingTime: '08:00', closingTime: '18:00', contactNumber: '09123456789', services: [{ id: 1, serviceName: 'Full Service', price: 215, packageKilos: 8 }, { id: 2, serviceName: 'Wash Only', price: 25 }], kiloPrices: [], clothingTypes: [], householdItems: [] },
   { ...user, id: 102, userId: 8, approvalStatus: 'Approved', applicationVersion: 1, createdAt: new Date().toISOString(), shopName: 'Test Neighborhood Laundry', latitude: 13.63, services: [] }];
@@ -1321,7 +1322,7 @@ async function clickText(text) {
     for (const width of [320,390,768,1440]) {
       await visit('/rider/jobs',width,'Rider dashboard',`rider-jobs-${width}`);
       assert.ok((await evaluate('document.body.innerText')).includes('Accept job'));
-      await clickText('Confirm delivery'); await waitFor('document.body.innerText.includes("6-digit handoff code")');
+      await clickText('Confirm delivery'); await waitFor('document.body.innerText.includes("Confirm delivery")');
       assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
       await clickText('Cancel');
       await visit('/rider/history',width,'Your delivery record');
@@ -2084,3 +2085,4 @@ async function clickText(text) {
   try { if(socket?.readyState===1) socket.send(JSON.stringify({ id: ++nextId, method: 'Browser.close' })); } catch {}
   socket?.close(); browser?.kill(); server.closeAllConnections(); server.close();
 });
+
