@@ -27,6 +27,7 @@ const dialogTest = process.argv.includes('--dialogs');
 const logoutTest = process.argv.includes('--logout');
 const brandTest = process.argv.includes('--branding');
 const shopBrowseTest = process.argv.includes('--shop-browsing');
+const homeMapTest = process.argv.includes('--home-map');
 const customerProfileTest = process.argv.includes('--customer-profile');
 const desktopSettingsTest = process.argv.includes('--desktop-settings');
 const settingsWrites = [];
@@ -212,6 +213,22 @@ async function clickText(text) {
     if (message.method === 'Fetch.requestPaused') {
       const { requestId, request } = message.params;
       try {
+        if (homeMapTest && request.url.includes('unpkg.com/leaflet')) {
+          const extension = request.url.endsWith('.css') ? 'css' : 'js';
+          const cached = path.join(root, '.expo/home-map-tests', 'leaflet.' + extension);
+          if (!fs.existsSync(cached)) { await command('Fetch.continueRequest', { requestId }); return; }
+          await command('Fetch.fulfillRequest', { requestId, responseCode: 200,
+            responseHeaders: [{ name: 'Content-Type', value: extension === 'js' ? 'application/javascript' : 'text/css' }],
+            body: fs.readFileSync(cached).toString('base64') });
+          return;
+        }
+        if (homeMapTest && request.url.startsWith('https://api.mapbox.com/styles/')) {
+          // Offline imagery fixture; Leaflet, pins, viewport and controls are real.
+          await command('Fetch.fulfillRequest', { requestId, responseCode: 200,
+            responseHeaders: [{ name: 'Content-Type', value: 'image/png' }, { name: 'Access-Control-Allow-Origin', value: '*' }],
+            body: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=' });
+          return;
+        }
         if(shopBrowseTest && request.url.includes('unpkg.com/leaflet')) {
           // Isolated map fixture: validate coordinates and marker placement without tile requests.
           const js = `window.L={map:function(node){node.style.background='repeating-linear-gradient(0deg,#EDF3F7,#EDF3F7 39px,#DEE7EF 40px)';return{node:node,attributionControl:{setPrefix:function(){}},setView:function(coords){node.dataset.center=JSON.stringify(coords);return this},fitBounds:function(){return this},stop:function(){},remove:function(){node.innerHTML=''},on:function(){return this}}},tileLayer:function(){return{addTo:function(){return this}}},divIcon:function(o){return o},marker:function(coords){return{addTo:function(map){var pin=document.createElement('div');pin.className='shop-test-marker';pin.dataset.latitude=coords[0];pin.dataset.longitude=coords[1];pin.textContent='Shop pin';pin.style.cssText='position:absolute;left:50%;top:50%;color:#2457AD;font-weight:bold';map.node.appendChild(pin);return this},bindPopup:function(){return this},on:function(){return this}}},featureGroup:function(){return{getBounds:function(){return{pad:function(){return this}}}}}};`;
@@ -250,6 +267,12 @@ async function clickText(text) {
           return;
         }
         const photoEndpoint = endpoint === '/api/shops/101/photo';
+        if (request.method === 'POST' && endpoint === '/api/auth/verify-token') {
+          await command('Fetch.fulfillRequest', { requestId, responseCode: 200,
+            responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Access-Control-Allow-Origin', value: '*' }],
+            body: Buffer.from(JSON.stringify({ success: true, data: { user, token: 'isolated-ui-test' } })).toString('base64') });
+          return;
+        }
         if((pullTest || riderAlertsTest) && request.method==='GET' && /^\/api\/delivery\/orders\/(42|43)\/route-preview$/.test(endpoint)) {
           const pickup=endpoint.includes('/42/');
           const customer=missingRoutePin?null:{latitude:pickup?13.62:13.64,longitude:pickup?123.19:123.21},shop={latitude:13.63,longitude:123.2};
@@ -524,7 +547,51 @@ async function clickText(text) {
     }
   });
   await command('Page.enable'); await command('Runtime.enable');
-  await command('Fetch.enable',{ patterns:[{urlPattern:'*/api/*'}, ...(trackingTest || pullTest || shopBrowseTest ? [{urlPattern:'*unpkg.com/leaflet*'}] : []), ...(pullTest?[{urlPattern:'https://api.mapbox.com/directions/*'}]:[])] });
+  await command('Fetch.enable',{ patterns:[{urlPattern:'*/api/*'}, ...(trackingTest || pullTest || shopBrowseTest || homeMapTest ? [{urlPattern:'*unpkg.com/leaflet*'}] : []), ...(homeMapTest ? [{urlPattern:'https://api.mapbox.com/styles/*'}] : []), ...(pullTest?[{urlPattern:'https://api.mapbox.com/directions/*'}]:[])] });
+  if (homeMapTest) {
+    user.isShopOwner = false;
+    const frame = 'document.querySelector("[data-testid=home-discovery-map] iframe")';
+    for (const width of [320, 390, 768, 1440]) {
+      await visit('/home', width, 'Find Laundry Near You');
+      assert.equal(await evaluate('!!document.querySelector("[data-testid=customer-mobile-brand]")'), width < 1024, 'Small-screen header shows the brand');
+      await waitFor(frame + '?.contentWindow?.map && ' + frame + '.contentWindow.data.shops.length===2');
+      const metrics = await evaluate("(()=>{const map=document.querySelector('[data-testid=home-discovery-map]').getBoundingClientRect();return {top:map.top,height:map.height,nearby:document.querySelector('[data-testid=home-nearby-shops]').getBoundingClientRect().top,all:document.querySelector('[data-testid=customer-shop-discovery]').getBoundingClientRect().top};})()");
+      assert.ok(metrics.top < (width < 768 ? 550 : 500), 'Map is visible near the top');
+      assert.equal(metrics.height, width >= 1024 ? 380 : width >= 700 ? 330 : 280);
+      assert.ok(metrics.nearby > metrics.top && metrics.all > metrics.nearby);
+      assert.equal(await evaluate(frame + '.contentWindow.userMarker.options.title'), 'Your location');
+      await evaluate('void ' + frame + '.contentWindow.markers.find(marker=>marker.options.title===' + JSON.stringify(shops[0].shopName) + ").fire('click')");
+      await waitFor('!!document.querySelector("[data-testid=map-shop-preview]")');
+      assert.ok((await evaluate('document.querySelector("[data-testid=map-shop-preview]").innerText')).includes('View Shop'));
+      assert.equal(await evaluate("(()=>{const p=document.querySelector('[data-testid=map-shop-preview]').getBoundingClientRect();const m=document.querySelector('[data-testid=home-discovery-map]').getBoundingClientRect();return p.left>=m.left&&p.right<=m.right&&p.top>=m.top&&p.bottom<=m.bottom;})()"), true, 'Popup stays within the map');
+      if (width === 390 || width === 1440) {
+        const shot = await command('Page.captureScreenshot', { format: 'png' });
+        fs.writeFileSync(path.join(artifacts, 'home-map-preview-' + width + '.png'), Buffer.from(shot.data, 'base64'));
+      }
+      await clickText('View Shop'); await waitFor('location.pathname==="/shops/101"');
+    }
+    for (const field of ['latitude','longitude','address_line_1','address_line_2','city','state_province','postal_code','country']) delete user[field];
+    await visit('/home', 390, 'Your location', 'home-map-no-location');
+    await waitFor(frame + '?.contentWindow?.map && ' + frame + '.contentWindow.data.shops.length===2');
+    assert.equal(await evaluate(frame + '.contentWindow.data.origin'), null);
+    assert.equal(await evaluate(frame + '.contentWindow.userMarker'), null);
+    assert.equal(await evaluate('document.body.innerText.includes("Explore the neighborhood")'), false);
+    await evaluate('void ' + frame + ".contentWindow.markers[0].fire('click')");
+    await waitFor('!!document.querySelector("[data-testid=map-shop-preview]")');
+    assert.equal(await evaluate('document.querySelector("[data-testid=map-shop-preview]").innerText.includes("km away")'), false);
+    await clickText('Close shop preview');
+    await command('Browser.grantPermissions', { origin: 'http://127.0.0.1:4178', permissions: ['geolocation'] });
+    await command('Emulation.setGeolocationOverride', { latitude: 13.63, longitude: 123.1948, accuracy: 10 });
+    await clickText('Use current location');
+    await waitFor(frame + '.contentWindow.data.origin?.latitude===13.63');
+    assert.equal(user.latitude, undefined, 'Browsing GPS does not change the saved delivery address');
+    await clickText('View Full Map'); await waitFor('document.body.innerText.includes("Explore the map")');
+    await visit('/home', 390, 'Your location');
+    await clickText('Choose Location'); await waitFor('document.body.innerText.includes("Set delivery address")');
+    assert.deepEqual(errors, []);
+    console.log('PASS map-first hierarchy, responsive heights, real Leaflet markers, bounded previews, detail navigation, no-location discovery, explicit GPS, manual location and expanded map');
+    return;
+  }
   if(customerProfileTest) {
     user.phone='09123456789';user.birthdate='1995-05-10T00:00:00.000Z';user.gender='Male';user.isAdmin=false;user.isRider=false;
     for(const width of [390,768,1100,1440,1920]) {

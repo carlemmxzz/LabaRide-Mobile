@@ -6,6 +6,8 @@ export interface MapProps {
   latitude?: number | string | null;
   longitude?: number | string | null;
   onSelect?: (shop: Shop) => void;
+  onClusterSelect?: (shops: Shop[]) => void;
+  discovery?: boolean;
   onPin?: (coordinate: { latitude: number; longitude: number }) => void;
   showExpand?: boolean;
 }

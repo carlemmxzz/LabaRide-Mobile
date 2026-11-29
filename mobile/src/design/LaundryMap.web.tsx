@@ -2,10 +2,15 @@ import { useEffect, useRef } from "react";
 import { View } from "react-native";
 import type { MapProps } from "./LaundryMap";
 import { LOGO_SPLASH_B64 } from "./mapLogo";
+import DiscoveryMap from "./DiscoveryMap";
 
 const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN || "";
 
-export default function LaundryMap({
+export default function LaundryMap(props: MapProps) {
+  return props.discovery ? <DiscoveryMap {...props} /> : <LegacyLaundryMap {...props} />;
+}
+
+function LegacyLaundryMap({
   shops = [],
   latitude = 13.6217,
   longitude = 123.1948,

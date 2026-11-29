@@ -24,6 +24,7 @@ import {
 import type { MapProps } from "./LaundryMap";
 import { Txt } from "./ui";
 import { LOGO_SPLASH_B64 } from "./mapLogo";
+import DiscoveryMap from "./DiscoveryMap";
 // MapboxMap is lazy-loaded via require() to avoid crashing Expo Go.
 // @rnmapbox/maps throws at import-time when native code isn't linked.
 let MapboxMapComponent: React.ComponentType<MapProps> | null = null;
@@ -52,6 +53,7 @@ export default function LaundryMap(props: MapProps) {
   if (MapboxMapComponent) {
     return <MapboxMapComponent {...props} />;
   }
+  if (props.discovery) return <DiscoveryMap {...props} />;
   return <LaundryMapWebview {...props} />;
 }
 
