@@ -17,7 +17,7 @@ const statuses: Record<string, Copies> = {
   PickupEnRoute: copies(['Rider is on the way', 'Your rider is heading to your pickup address.'], ['Rider heading to customer', 'The rider is on the way to collect the laundry.'], ['Pickup trip started', 'Mark arrival when you reach the customer.'], ['Pickup trip started', 'The rider is heading to the pickup address.']),
   LaundryPickedUp: copies(['Laundry picked up', 'Your laundry is on its way to the shop.'], ['Laundry heading to shop', 'The rider collected the customer’s laundry.'], ['Pickup confirmed', 'Take the laundry to the shop.'], ['Customer pickup complete', 'The rider is taking the laundry to the shop.']),
   AtPartner: copies(['Laundry reached the shop', 'The shop will confirm receipt of your laundry.'], ['Laundry has arrived', 'Confirm receipt after checking the laundry.'], ['Shop drop-off recorded', 'The shop will confirm receipt of the laundry.'], ['Laundry at shop', 'The laundry is awaiting shop receipt.']),
-  LaundryReceived: copies(['Shop received your laundry', 'Your laundry is queued for washing.'], ['Laundry added to queue', 'Start washing when the laundry is ready to process.'], ['Shop receipt confirmed', 'The shop has received the laundry you delivered.'], ['Laundry received', 'The shop confirmed receipt of the laundry.']),
+  LaundryReceived: copies(['Shop received your laundry', 'Your laundry is in the shop’s queue.'], ['Laundry added to queue', 'Start processing when you begin the order.'], ['Shop receipt confirmed', 'The shop has received the laundry you delivered.'], ['Laundry received', 'The shop confirmed receipt of the laundry.']),
   Washing: copies(['Your laundry is being washed', 'The shop has started washing your laundry.'], ['Washing started', 'Move the laundry to drying when washing is finished.'], ['Laundry is being washed', 'The shop is washing this order.'], ['Washing in progress', 'The shop started the washing stage.']),
   Drying: copies(['Your laundry is being dried', 'Washing is finished and your laundry is now drying.'], ['Drying started', 'Fold the laundry when drying is finished.'], ['Laundry is being dried', 'The shop is drying this order.'], ['Drying in progress', 'The shop started the drying stage.']),
   Folding: copies(['Your laundry is being folded', 'The shop is preparing your clean laundry.'], ['Folding started', 'Mark the laundry ready once folding is finished.'], ['Laundry is being folded', 'The shop is preparing this order for return.'], ['Folding in progress', 'The shop started the folding stage.']),
@@ -33,14 +33,15 @@ const statuses: Record<string, Copies> = {
 };
 statuses.Accepted = copies(['Booking accepted', 'The shop has accepted your laundry booking.'], ['Order accepted', 'Confirm receipt when the laundry reaches your shop.'], ['Booking confirmed', 'The shop accepted this laundry order.'], ['Order accepted', 'The shop confirmed the booking.']);
 statuses.Queued = statuses.LaundryReceived;
-statuses.Processing = copies(['Your laundry is being processed', 'The shop has started processing your laundry.'], ['Processing started', 'Update the order as each laundry stage is finished.'], ['Order being processed', 'The shop is processing this laundry order.'], ['Processing in progress', 'The shop started processing the order.']);
+statuses.Processing = copies(['Your laundry is being processed', 'The shop has started processing your laundry.'], ['Processing started', 'Mark the laundry ready when it is ready to hand over.'], ['Order being processed', 'The shop is processing this laundry order.'], ['Processing in progress', 'The shop started processing the order.']);
 statuses.Ready = copies(['Your laundry is ready', 'Check your order for delivery or collection details.'], ['Laundry ready for return', 'Arrange rider pickup or customer collection.'], ['Laundry ready', 'Check whether this order is available for delivery.'], ['Order ready for return', 'The shop marked the laundry ready.']);
 
-export function orderNotificationCopy(input: { audience: string; orderId: number; action: string; status: string; detail?: string | null }) {
+export function orderNotificationCopy(input: { audience: string; orderId: number; orderReference?: string; action: string; status: string; detail?: string | null }) {
   const role: Audience = roles.includes(input.audience as Audience) ? input.audience as Audience : 'customer';
   const { action, status } = input;
   const kind = /collection handover/i.test(input.detail || '') || status === 'DeliveryAccepted' ? 'collection' : /delivery handover/i.test(input.detail || '') || status === 'OutForDelivery' ? 'delivery' : 'pickup';
   let options = statuses[status];
+  if (action === 'receiveAndStart') options = copies(['Laundry received and processing', 'The shop received your laundry and started processing it.'], ['Laundry received and processing', 'Mark the laundry ready when it is ready to hand over.'], ['Shop receipt confirmed', 'The shop received the laundry and started processing it.'], ['Laundry received and processing', 'The shop recorded receipt and started processing.']);
   if (action === 'TripCompleted') options = status === 'AtPartner'
     ? copies(['Rider delivered laundry to shop', 'Your rider reported delivery to the shop. Shop receipt is awaiting confirmation.'], ['Confirm laundry receipt', 'The rider reported handing over the laundry. Check it and confirm receipt.'], ['Pickup trip completed', 'Your trip is complete. The shop will separately confirm receipt.'], ['Pickup trip completed', 'The rider reported shop handover. Shop receipt is pending.'])
     : copies(['Confirm your laundry receipt', 'Your rider reported delivery. Confirm receipt after receiving your clean laundry.'], ['Rider completed return delivery', 'The rider reported customer handover. Customer receipt is pending.'], ['Delivery trip completed', 'Your trip is complete. The customer will separately confirm receipt.'], ['Delivery trip completed', 'The rider reported customer handover. Customer receipt is pending.']);
@@ -60,7 +61,7 @@ export function orderNotificationCopy(input: { audience: string; orderId: number
   if (action === 'resolveIssue' || action === 'IssueResolved') options = copies(['Order issue resolved', 'Your order can continue. Check its latest status.'], ['Issue resolved', 'The reported issue has been cleared.'], ['Job issue resolved', 'Check your job for the next step.'], ['Order issue resolved', 'The reported issue has been cleared in operations.']);
   if (action === 'AssignmentDeclined' || action === 'AssignmentExpired' || action === 'AssignmentReplaced') options = copies(['Rider assignment updated', 'Another rider is being arranged for your laundry.'], ['Rider assignment changed', 'This order is waiting for another rider.'], ['Job assignment ended', 'Check your dashboard for other available jobs.'], ['Rider assignment changed', 'Review the current rider assignment.']);
   const [title, body] = (options || copies(['Order updated', 'Check your order for the latest update.'], ['Order updated', 'Check the order for the next step.'], ['Job updated', 'Check your job for the next step.'], ['Order updated', 'Review the order in operations.']))[role];
-  return { title, message: `Order #${input.orderId}: ${body}` };
+  return { title, message: `Order ${input.orderReference || `#${input.orderId}`}: ${body}` };
 }
 
 // Reword historical generic workflow notifications without rewriting stored data.
@@ -75,6 +76,7 @@ export function readableNotification<T extends { transactionId: number; title: s
   action = action || legacyActions[item.title] || '';
   const legacyTitles: Record<string,string> = { 'Order accepted':'Accepted', 'Laundry received':'LaundryReceived', 'Processing started':'Processing', 'Laundry ready':'Ready', 'Order completed':'Completed', 'Order cancelled':'Cancelled', 'Washing started':'Washing', 'Drying started':'Drying' };
   const status = Object.keys(statuses).find(key => key === item.title.replace(/\s+/g, '')) || legacyTitles[item.title] || (action === 'JobClaimed' ? item.title.startsWith('Pickup') ? 'PickupAccepted' : 'DeliveryAccepted' : '');
-  if (action || status) return { ...item, ...orderNotificationCopy({ audience, orderId: item.transactionId, action, status, detail: item.message }) };
+  const orderReference = /^Order (LR-\d{4}-\d{4})\b/.exec(item.message)?.[1];
+  if (action || status) return { ...item, ...orderNotificationCopy({ audience, orderId: item.transactionId, orderReference, action, status, detail: item.message }) };
   return { ...item, title: cleanNotificationText(item.title), message: cleanNotificationText(item.message) };
 }

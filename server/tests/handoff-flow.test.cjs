@@ -92,6 +92,65 @@ test('rider completes a return in one action, then the customer confirms final r
   }
 });
 
+test('the shop can queue or immediately start received laundry and only readiness opens returns', async () => {
+  for (const [collectionMethod, deliveryType, combined] of [
+    ['ShopPickup', 'Deliver', true], ['ShopPickup', 'Pickup', false], ['Dropoff', 'Deliver', false],
+  ]) {
+    const f = fixture('BookingPending');
+    Object.assign(f.order, { collectionMethod, deliveryType, assignments: [] });
+    assert.ok(await f.act(2, 'receiveAndStart'));
+    assert.equal(await f.act(2, 'confirmBooking'), undefined);
+    if (collectionMethod === 'ShopPickup') {
+      assert.equal(f.order.workflowStatus, 'PickupQueued');
+      assert.ok(await f.act(2, 'receiveAndStart'));
+      f.order.assignments.push({ id: 10, riderId: 3, status: 'Accepted', stage: 'Pickup' });
+      f.order.workflowStatus = 'PickupAccepted';
+      assert.equal(await f.act(3, 'completeTrip'), undefined);
+    }
+    assert.equal(f.order.workflowStatus, 'AtPartner');
+    assert.equal((await f.act(1, 'receiveAndStart')).statusCode, 403);
+    assert.ok(await f.act(2, 'ready'));
+    if (combined) {
+      const version = f.order.workflowVersion;
+      assert.equal(await f.act(2, 'receiveAndStart', version), undefined);
+      assert.ok(await f.act(2, 'receiveAndStart', version));
+      assert.equal(+f.order.receivedAt, +f.order.processingStartedAt);
+      assert.ok(f.notifications.some(n => n.userId === 1 && /received your laundry and started/.test(n.message)));
+    } else {
+      assert.equal(await f.act(2, 'receive'), undefined);
+      assert.equal(f.order.status, 'Queued');
+      assert.ok(f.order.receivedAt);
+      assert.equal(f.order.processingStartedAt, undefined);
+      assert.ok(await f.act(2, 'ready'));
+      assert.equal(await f.act(2, 'startProcessing'), undefined);
+    }
+    assert.equal(f.order.workflowStatus, 'Processing');
+    assert.ok(f.order.processingStartedAt);
+    assert.equal(f.order.washingStartedAt, undefined);
+    assert.equal(f.order.readyAt, undefined);
+    const estimatedReadyAt = new Date(Date.now() + 60000).toISOString();
+    assert.equal(await f.act(2, 'updateEstimate', f.order.workflowVersion, { estimatedReadyAt }), undefined);
+    assert.equal(f.order.estimatedReadyAt.toISOString(), estimatedReadyAt);
+    assert.equal(f.order.workflowStatus, 'Processing');
+    assert.equal(await f.act(2, 'ready'), undefined);
+    assert.equal(f.order.workflowStatus, deliveryType === 'Pickup' ? 'ReadyForCollection' : 'ReadyForDelivery');
+    if (deliveryType === 'Pickup') {
+      assert.equal(await f.act(2, 'completeCollection'), undefined);
+      assert.equal(f.order.workflowStatus, 'Completed');
+    }
+  }
+});
+
+test('previous machine stages can finish directly from their current stage', async () => {
+  for (const stage of ['Washing', 'Drying', 'Folding']) {
+    const f = fixture(stage);
+    f.order.assignments = [];
+    f.order.deliveryType = 'Deliver';
+    assert.equal(await f.act(2, 'ready'), undefined);
+    assert.equal(f.order.workflowStatus, 'ReadyForDelivery');
+  }
+});
+
 test('trip completion rejects other actors, stale versions, reassigned jobs and repeated submissions', async () => {
   const f = fixture('PickupAccepted');
   assert.equal((await f.act(1, 'completeTrip')).statusCode, 403);

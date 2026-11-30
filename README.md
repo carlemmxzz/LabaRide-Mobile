@@ -131,9 +131,12 @@ delivery). Rider pickup requires a requested time within the shop's operating
 hours and a collection address inside its pickup area. Return delivery is arranged
 once the laundry is ready; checkout does not require a return delivery schedule.
 
-After receiving the laundry, the shop supplies an estimated ready time based on
+After receiving the laundry, the shop can share an estimated ready time based on
 its queue. Revised estimates require a reason. Customers see receipt, processing,
-and ready timestamps along with these updates.
+and ready timestamps along with these updates. Shops can confirm receipt and queue
+the order, or choose **Receive and start processing** if work starts immediately.
+**Mark laundry ready** opens the rider return job or signals customer collection.
+Wash and dry timers are optional shop tools and leave the order status unchanged.
 
 Run `npm run test:schedule` in `mobile/` and `server/` for scheduling coverage.
 After `npm run build:web` in `mobile/`, run

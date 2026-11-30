@@ -31,7 +31,7 @@ function fixture(fields={}) {
   return{row,old,services,start,notices,events,operations,writes:()=>writes};
 }
 
-test('manual start is restricted to the owning approved shop and original processing orders', async()=>{
+test('manual start is restricted to the owning approved shop and active processing orders', async()=>{
   for(const who of [17,9]) {
     const f=fixture(); assert.equal((await f.start('washing',who)).error.statusCode,403); assert.equal(f.writes(),0);
   }
@@ -54,7 +54,7 @@ test('washing uses the server clock, preserves processing time and stays unchang
   assert.ok(f.row.washingStartedAt.getTime()>=before && f.row.washingStartedAt.getTime()<=Date.now());
   assert.equal(f.row.dryingStartedAt,null);
   assert.equal(f.row.washingMinutes,30); assert.equal(f.row.dryingMinutes,45);
-  assert.equal(f.notices.length,2); assert.equal(f.events.length,2);
+  assert.equal(f.notices.length,0); assert.deepEqual(f.events.map(event=>event.room),['shop_101']);
   assert.deepEqual(f.operations,['lock','read','lock','read']);
   const saved=f.row.washingStartedAt; f.services[0].washingMinutes=90;
   await f.start('washing'); assert.equal(f.row.washingStartedAt,saved); assert.equal(f.row.washingMinutes,30);
@@ -72,7 +72,18 @@ test('drying waits for manual washing and records its own real start even after 
   assert.ok(f.row.dryingStartedAt.getTime()>=before);
   assert.equal(f.row.washingStartedAt,wash); assert.equal(f.row.dryingMinutes,45);
   const dry=f.row.dryingStartedAt; await f.start('drying'); assert.equal(f.row.dryingStartedAt,dry);
-  assert.equal(f.notices.length,4); assert.equal(f.events.length,4);
+  assert.equal(f.notices.length,0); assert.equal(f.events.length,2);
+});
+
+test('a managed order can use optional timers without changing the workflow or notifying the customer', async()=>{
+  const f=fixture({workflowStatus:'Processing', workflowVersion:3});
+  assert.equal((await f.start('washing')).error,undefined);
+  assert.equal((await f.start('drying')).error,undefined);
+  assert.equal(f.row.workflowStatus,'Processing');
+  assert.equal(f.row.workflowVersion,3);
+  assert.equal(f.row.readyAt,undefined);
+  assert.equal(f.notices.length,0);
+  assert.deepEqual(f.events.map(event=>event.room),['shop_101','shop_101']);
 });
 
 test('unconfigured durations give an actionable error without starting, and client timestamps are rejected',async()=>{

@@ -17,6 +17,7 @@ import { shopPhotoSelection, withShopPhoto } from '../utils/shop-photo';
 import { serviceProcessingTimes, serviceTimingSelection, withProcessingTiming } from '../utils/processing-timing';
 import { handoffListSelection, handoffSummary } from '../services/handoff.service';
 import { orderNotificationCopy } from '../utils/order-notification-copy';
+import { withUserPhoto } from '../utils/user-profile';
 
 export class TransactionController {
   static async startTimer(req: AuthRequest, res: Response, next: NextFunction) {
@@ -26,10 +27,9 @@ export class TransactionController {
       if (result.started) {
         const io = req.app.get('io') as Server | undefined;
         const payload = { transaction_id: id, status: result.order.status };
-        io?.to(`user_${result.order.userId}`).emit('status_update', payload);
         io?.to(`shop_${result.order.shopId}`).emit('status_update', payload);
       }
-      const { pickupCode, deliveryCode, ...order } = result.order;
+      const { pickupCode, deliveryCode, collectionCode, ...order } = result.order;
       return sendSuccess(res, order, result.started ? 'Timer started' : 'Timer is already running');
     } catch (error) { next(error); }
   }
@@ -128,7 +128,7 @@ export class TransactionController {
         });
         if (order.workflowStatus) await recordEvent(tx, { ...order, shop, workflowStatus: null }, userId, 'BookingCreated', 'BookingPending');
         else await tx.notification.createMany({ data: [
-          { userId, transactionId: order.id, shopMode: false, title: 'Booking submitted', message: `Order #${order.id} is waiting for shop confirmation.` },
+          { userId, transactionId: order.id, shopMode: false, title: 'Booking submitted', message: `Order ${order.orderReference || `#${order.id}`} is waiting for shop confirmation.` },
           { userId: shop.userId, transactionId: order.id, shopMode: true, title: 'New order', message: `${user.name} submitted order #${order.id} for ${order.serviceName}.` },
         ] });
         return order;
@@ -177,10 +177,14 @@ export class TransactionController {
       const transactions = await prisma.transaction.findMany({
         where: { shopId },
         orderBy: { createdAt: 'desc' },
-        include: { items: true, ...handoffListSelection }
+        include: { items: true, ...handoffListSelection, user: { select: { id: true, photo: { select: { updatedAt: true } } } } }
       });
 
-      return sendSuccess(res, transactions.map(({ pickupCode, deliveryCode, events, assignments, ...order }) => ({ ...withProcessingTiming(order, shop.services, events), handoff: handoffSummary({ ...order, assignments }, events) })), 'Shop transactions retrieved');
+      return sendSuccess(res, transactions.map(({ pickupCode, deliveryCode, events, assignments, user, ...order }) => ({
+        ...withProcessingTiming(order, shop.services, events),
+        handoff: handoffSummary({ ...order, assignments }, events),
+        customerPhotoUrl: user ? withUserPhoto(user).photoUrl : null,
+      })), 'Shop transactions retrieved');
     } catch (error) {
       next(error);
     }
@@ -189,7 +193,7 @@ export class TransactionController {
   static async updateStatus(req: AuthRequest, res: Response, next: NextFunction) {
     try {
       const transactionId = parseInt(req.params.id);
-      const { status, notes, estimatedReadyAt, estimateReason, confirmPickup, acceptanceExplanation } = updateStatusSchema.parse(req).body;
+      const { status, notes, estimatedReadyAt, estimateReason, confirmPickup, acceptanceExplanation, receiveAndStart } = updateStatusSchema.parse(req).body;
       const existing = await prisma.transaction.findUnique({
         where: { id: transactionId }, include: { shop: { select: { userId: true, approvalStatus: true } } },
       });
@@ -204,7 +208,9 @@ export class TransactionController {
         Queued: ['Processing', 'Cancelled'], Processing: ['Ready'], Ready: ['Completed'],
         Completed: [], Cancelled: [],
       };
-      if (status !== existing.status && !transitions[existing.status]?.includes(status)) {
+      const combinedReceipt = receiveAndStart && existing.status === 'Accepted' && status === 'Processing';
+      if ((receiveAndStart && !combinedReceipt) ||
+        (!combinedReceipt && status !== existing.status && !transitions[existing.status]?.includes(status))) {
         return sendError(res, 'Confirm receipt before starting processing, and mark laundry ready before completing the order.', 'CONFLICT', 409);
       }
       if (estimatedReadyAt && (!['Queued', 'Processing'].includes(status) || Date.parse(estimatedReadyAt) <= Date.now())) {
@@ -227,7 +233,7 @@ export class TransactionController {
         const result = await tx.transaction.updateMany({
         where: { id: transactionId, status: existing.status, shop: { approvalStatus: 'Approved' } },
         data: { status, notes: savedNotes,
-          ...(status === 'Queued' && existing.status !== status ? { receivedAt: now } : {}),
+          ...(combinedReceipt || (status === 'Queued' && existing.status !== status) ? { receivedAt: now } : {}),
           ...(timing ? { processingStartedAt: now, ...timing, processingTimingCapturedAt: now } : {}),
           ...(status === 'Ready' && existing.status !== status ? { readyAt: now } : {}),
           ...(status === 'Completed' && existing.status !== status ? { completedAt: now } : {}),
@@ -238,8 +244,14 @@ export class TransactionController {
         });
         if (result.count && (existing.status !== status || estimatedReadyAt || confirmPickup)) {
           const copy = (audience: 'customer' | 'partner') => confirmPickup && existing.status === status && !estimatedReadyAt
-            ? {title: audience === 'customer' ? 'Your pickup time is confirmed' : 'Pickup schedule confirmed', message: `Order #${transactionId}: ${audience === 'customer' ? 'The shop confirmed your requested laundry pickup.' : 'The customer can see the confirmed pickup time.'}`}
-            : orderNotificationCopy({audience,orderId:transactionId,action:estimatedReadyAt?'ReadyEstimateUpdated':'',status});
+            ? {title: audience === 'customer' ? 'Your pickup time is confirmed' : 'Pickup schedule confirmed', message: `Order ${existing.orderReference || `#${transactionId}`}: ${audience === 'customer' ? 'The shop confirmed your requested laundry pickup.' : 'The customer can see the confirmed pickup time.'}`}
+            : orderNotificationCopy({
+              audience,
+              orderId: transactionId,
+              orderReference: existing.orderReference,
+              action: combinedReceipt ? 'receiveAndStart' : estimatedReadyAt ? 'ReadyEstimateUpdated' : '',
+              status: status === 'Ready' && existing.deliveryType === 'Pickup' ? 'ReadyForCollection' : status,
+            });
           await tx.notification.createMany({ data: [
             { userId: existing.userId, transactionId, shopMode: false, ...copy('customer') },
             { userId: existing.shop.userId, transactionId, shopMode: true, ...copy('partner') },
@@ -283,7 +295,7 @@ export class TransactionController {
         });
         if (result.count) await tx.notification.createMany({ data: [
           { userId: existing.userId, transactionId, shopMode: false, title: 'Order cancelled', message: `You cancelled order #${transactionId}: ${reason}` },
-          { userId: existing.shop.userId, transactionId, shopMode: true, title: 'Customer cancelled an order', message: `Order #${transactionId} was cancelled: ${reason}` },
+          { userId: existing.shop.userId, transactionId, shopMode: true, title: 'Customer cancelled an order', message: `Order ${existing.orderReference || `#${transactionId}`} was cancelled: ${reason}` },
         ] });
         return result;
       });

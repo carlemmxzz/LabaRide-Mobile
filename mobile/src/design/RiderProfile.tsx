@@ -67,7 +67,7 @@ export function RiderProfileDesign() {
       <QueryState loading={profile.isLoading} error={profile.error} retry={() => profile.refetch()} />
       <Card style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 18, padding: wide ? 24 : 18 }}>
         {user && <RiderApplicantPhoto userId={user.id} />}
-        <View style={{ flex: 1, minWidth: 150, gap: 5 }}><Txt style={{ fontSize: 22, fontWeight: '700' }}>{name}</Txt><Txt selectable style={styles.muted}>{data?.email || user?.email}</Txt><Txt style={{ fontSize: 12, color: palette.muted }}>Rider account · #{user?.id}</Txt>{!!status && <Status value={status} />}</View>
+        <View style={{ flex: 1, minWidth: 150, gap: 5 }}><Txt style={{ fontSize: 22, fontWeight: '700' }}>{name}</Txt><Txt selectable style={styles.muted}>{data?.email || user?.email}</Txt><Txt style={{ fontSize: 12, color: palette.muted }}>Rider account · {data?.riderReference || `#${user?.id}`}</Txt>{!!status && <Status value={status} />}</View>
         <Button title={tab === 'documents' ? 'Refresh documents' : 'View submitted documents'} compact outline onPress={() => { if (tab === 'documents') void application.refetch(); else setTab('documents'); }} />
       </Card>
       {tab !== 'documents' && <View style={{ flexDirection: wide ? 'row' : 'column', alignItems: 'stretch', gap: 18 }}>

@@ -43,6 +43,10 @@ test('pickup and delivery handoffs use trip completion proof and preserve stage 
   assert.equal(partnerTransitions.receive.to, partnerTransitions.wash.from);
   assert.equal(partnerTransitions.wash.to, partnerTransitions.dry.from);
   assert.equal(partnerTransitions.dry.to, partnerTransitions.fold.from);
-  assert.equal(partnerTransitions.fold.to, partnerTransitions.ready.from);
+  assert.ok(partnerTransitions.ready.from.includes(partnerTransitions.fold.to));
+  assert.equal(partnerTransitions.receive.to, partnerTransitions.startProcessing.from);
+  assert.equal(partnerTransitions.receiveAndStart.from, partnerTransitions.receive.from);
+  assert.equal(partnerTransitions.receiveAndStart.to, partnerTransitions.startProcessing.to);
+  assert.ok(partnerTransitions.ready.from.includes(partnerTransitions.startProcessing.to));
   for (let index = 0; index < 100; index++) assert.match(confirmationCode(), /^[1-9]\d{5}$/);
 });

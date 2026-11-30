@@ -8,6 +8,7 @@ type TimingOrder = {
 };
 type TimingEvent = { toStatus: string; fromStatus?: string | null; createdAt: Date | string };
 export const serviceTimingSelection = { serviceName: true, washingMinutes: true, dryingMinutes: true } as const;
+export const processingWorkflowStatuses = ['Processing', 'Washing', 'Drying', 'Folding'];
 export const processingEventSelection = {
   where: { action: { in: ['wash', 'dry'] } },
   orderBy: { createdAt: 'asc' as const },
@@ -25,14 +26,15 @@ export function serviceProcessingTimes(serviceName: string, services: ServiceTim
 // Old in-progress orders can display explicitly labelled current-service estimates.
 // New orders capture durations once when processing starts, even if unconfigured.
 export function withProcessingTiming<T extends TimingOrder>(order: T, services: ServiceTimes[], events: TimingEvent[] = []) {
-  const processing = order.workflowStatus ? ['Washing', 'Drying', 'Folding'].includes(order.workflowStatus) : order.status === 'Processing';
+  const processing = order.workflowStatus ? processingWorkflowStatuses.includes(order.workflowStatus) : order.status === 'Processing';
   const captured = !!order.processingTimingCapturedAt;
   const times = captured ? { washingMinutes: order.washingMinutes ?? null, dryingMinutes: order.dryingMinutes ?? null }
     : processing ? serviceProcessingTimes(order.serviceName, services) : {};
   const entered = (stage: string) => events.find(event => event.toStatus === stage && event.fromStatus !== stage)?.createdAt;
   return { ...order, ...times,
     processingStartedAt: order.processingStartedAt || entered('Washing') || null,
-    washingStartedAt: order.washingStartedAt || (order.workflowStatus ? entered('Washing') || order.processingStartedAt : null) || null,
+    washingStartedAt: order.washingStartedAt || entered('Washing') ||
+      (order.workflowStatus && ['Washing', 'Drying', 'Folding'].includes(order.workflowStatus) ? order.processingStartedAt : null) || null,
     dryingStartedAt: order.dryingStartedAt || entered('Drying') || null,
     processingTimingSource: captured ? 'snapshot' as const : 'current-service' as const,
   };

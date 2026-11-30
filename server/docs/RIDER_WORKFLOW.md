@@ -65,7 +65,7 @@ return delivery. Fully self-service bookings retain the original workflow.
    applicant sees the review reason. Existing enabled rider accounts remain approved.
 5. The rider can go online
    and optionally update their dispatch coordinates with location permission.
-6. The laundry partner confirms a booking with an acceptance explanation.
+6. The laundry partner accepts the booking.
 7. A confirmed `ShopPickup` appears in the rider's **Available** board. An online rider
    claims it and starts from **My jobs**, without an admin offer or second acceptance.
 8. After processing, the partner marks the laundry ready. Customer collection
@@ -147,10 +147,15 @@ details; managed orders open the shared delivery timeline with role-specific act
 
 ## Lifecycle
 
-`BookingPending → PickupQueued → PickupAccepted → PickupEnRoute
-→ LaundryPickedUp → AtPartner → LaundryReceived → Washing → Drying → Folding
-→ ReadyForDelivery → DeliveryAccepted → CleanLaundryCollected
-→ OutForDelivery → Delivered → Completed`
+`BookingPending → PickupQueued → PickupAccepted → AtPartner → LaundryReceived
+→ Processing → ReadyForDelivery → DeliveryAccepted → Delivered → Completed`
+
+For customer drop-off, acceptance goes directly to `AtPartner`, where the shop
+confirms receipt only when the laundry arrives. **Receive and start processing**
+records both milestones in one action when work starts immediately. Optional
+machine timers leave the order in `Processing`. For customer collection, the shop
+marks the order `ReadyForCollection` and confirms collection after handover.
+Existing orders in `Washing`, `Drying` or `Folding` can be marked ready directly.
 
 Admin offers optionally insert PickupAssigned/DeliveryAssigned before acceptance.
 Only the customer can make the final receipt confirmation. Pickup and delivery can
@@ -250,7 +255,7 @@ custom native permission text is applied on rebuilding the binary. See the
 
 ### Measured weight and scale photos
 
-During LaundryReceived, Washing, Drying or Folding, the shop can save the measured
+After receipt and during processing, the shop can save the measured
 weight, an explanation and a clear photo of the laundry on a readable scale. The
 photo is required for each new weight/price update. Camera capture is available on
 native mobile; mobile and web both support choosing an existing image. The API

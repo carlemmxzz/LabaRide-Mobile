@@ -54,6 +54,7 @@ export const updateStatusSchema = z.object({
     estimatedReadyAt: z.string().datetime({ offset: true }).optional(),
     estimateReason: z.string().trim().max(500).optional(),
     confirmPickup: z.boolean().optional(),
+    receiveAndStart: z.literal(true).optional(),
     acceptanceExplanation: z.string().trim().min(1, 'Enter an acceptance explanation').max(500).optional(),
   })
 });

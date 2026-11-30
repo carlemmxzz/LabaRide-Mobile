@@ -61,7 +61,7 @@ export function ShopApplicationStatus({ shop, onRefresh, onEdit, onContinue, onO
       <View style={[styles.between, { flexDirection: compact ? "column" : "row", alignItems: "flex-start", gap: 16 }]}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, flex: compact ? undefined : 1, width: compact ? "100%" : undefined, minWidth: 140 }}>
           <View style={{ width: 48, height: 48, borderRadius: 14, backgroundColor: palette.soft, alignItems: "center", justifyContent: "center" }}><Store size={24} color={palette.primary} /></View>
-          <View style={{ flex: 1, minWidth: 0, gap: 3 }}><Txt style={{ fontSize: 18, fontWeight: "700", color: palette.ink }}>{shop.shopName}</Txt><Txt style={{ color: palette.muted, fontSize: 12 }}>Application #{shop.id}</Txt></View>
+          <View style={{ flex: 1, minWidth: 0, gap: 3 }}><Txt style={{ fontSize: 18, fontWeight: "700", color: palette.ink }}>{shop.shopName}</Txt><Txt style={{ color: palette.muted, fontSize: 12 }}>{shop.shopReference || `Application #${shop.id}`}</Txt></View>
         </View>
         <ApprovalBadge status={status} />
       </View>
@@ -144,7 +144,7 @@ export function AdminDashboardDesign() {
   return <Screen title="Admin Dashboard" brandedHeader back={false} background={palette.surface}>
     <View onLayout={({ nativeEvent }) => setContentWidth(nativeEvent.layout.width)} style={[styles.stack, { width: '100%', maxWidth: 1200, alignSelf: 'center', gap: desktop ? 28 : 20 }]}>
       <View style={[styles.between, { alignItems: 'flex-start', gap: 16 }]}>
-        <View style={{ flex: 1, gap: 4 }}><Txt style={styles.title}>Shop management</Txt><Txt style={styles.muted}>Monitor shop requests and delivery operations.</Txt></View>
+        <View style={{ flex: 1, gap: 4 }}><Txt style={styles.title}>Shop management</Txt><Txt style={styles.muted}>Monitor shop requests and delivery operations.</Txt>{!!profile.data?.adminReference && <Txt selectable style={styles.muted}>{profile.data.adminReference}</Txt>}</View>
         <Button title="Sign Out" outline onPress={logout} />
       </View>
       <QueryState loading={applications.isLoading} error={applications.error} retry={() => applications.refetch()} />
@@ -222,7 +222,7 @@ export function AdminShopApplicationsDesign() {
   }
   const list = applications.data || [];
   const visible = list.filter(shop => (filter === "All" || shop.approvalStatus === filter)
-    && `${shop.shopName} ${shop.user.name} ${shop.user.email} ${address(shop)}`.toLowerCase().includes(search.toLowerCase()));
+    && `${shop.shopName} ${shop.shopReference || ""} ${shop.user.name} ${shop.user.email} ${address(shop)}`.toLowerCase().includes(search.toLowerCase()));
   return <Screen title="Shop Applications" brandedHeader back={false} background={palette.surface}>
     <View style={styles.stack}>
       <View style={styles.between}>

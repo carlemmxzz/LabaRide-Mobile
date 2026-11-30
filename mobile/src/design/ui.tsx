@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { createContext, useContext, useState } from "react";
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet,
   Text, TextInput, View, useWindowDimensions, type ColorValue, type ImageStyle, type StyleProp,
   type TextInputProps, type TextProps, type ViewStyle } from "react-native";
@@ -50,15 +50,15 @@ export function Brand({ white = false, compact = false }: { white?: boolean; com
     {!compact && <Txt testID="brand-wordmark" style={{ fontSize: 26, fontWeight: "700", color: white ? "white" : palette.primary }}>LabaRide</Txt>}
   </View>;
 }
-export function Button({ title, onPress, busy, disabled, color, textColor, outline = false, round = false, compact = false, icon, style, accessibilityLabel }: {
+export function Button({ title, onPress, busy, disabled, color, textColor, outline = false, round = false, compact = false, icon, style, accessibilityLabel, testID }: {
   title: string; onPress: () => void; busy?: boolean; disabled?: boolean; color?: string;
   textColor?: string; outline?: boolean; round?: boolean; compact?: boolean; icon?: React.ReactNode; style?: StyleProp<ViewStyle>;
-  accessibilityLabel?: string;
+  accessibilityLabel?: string; testID?: string;
 }) {
   const palette = usePalette();
   const accent = color || palette.primary;
   const ActionIcon = actionIcons[title];
-  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel || title} accessibilityState={{ disabled: !!disabled || !!busy, busy: !!busy }}
+  return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel || title} accessibilityState={{ disabled: !!disabled || !!busy, busy: !!busy }}
     disabled={disabled || busy} onPress={onPress} style={({ pressed }) => [{
       minHeight: 44, paddingHorizontal: compact ? 14 : 20, paddingVertical: compact ? 10 : 12,
       borderRadius: round ? 24 : 12, backgroundColor: outline ? "white" : pressed && !busy && !disabled && accent === palette.primary ? palette.hover : accent,
@@ -76,17 +76,23 @@ export function IconButton({ label, onPress, children }: { label: string; onPres
     style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center",
       backgroundColor: pressed ? palette.soft : "white", borderWidth: 1, borderColor: palette.line })}>{children}</Pressable>;
 }
+export const ShopSettingsFieldContext = createContext(false);
+
 export function Field({ label, password = false, suffix, style, appearance = "outlined", compact = false, ...props }: TextInputProps & { label?: string; password?: boolean; suffix?: string; appearance?: "outlined" | "soft"; compact?: boolean }) {
   const palette = usePalette();
   const [visible, setVisible] = useState(false);
   const [focused, setFocused] = useState(false);
+  const settings = useContext(ShopSettingsFieldContext);
+  const soft = appearance === "soft" || settings;
   return <View style={{ gap: compact ? 4 : 8, marginBottom: compact ? 0 : 16 }}>
     {!!label && <Txt style={{ fontWeight: "500", ...(compact ? { fontSize: 12, lineHeight: 18 } : {}) }}>{label}</Txt>}
-    <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: appearance === "soft" ? palette.inputSoft : palette.input, borderRadius: 12, borderWidth: 1, borderColor: focused ? palette.primary : appearance === "soft" ? palette.line : palette.inputBorder }}>
+    <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: soft && !(settings && focused) ? palette.inputSoft : palette.input,
+      borderRadius: 12, borderWidth: 1, borderColor: focused ? settings ? palette.accent : palette.primary : soft ? palette.line : palette.inputBorder,
+      ...(settings && focused ? { boxShadow: `0 0 0 3px ${palette.soft}` } : {}) }}>
       <TextInput accessibilityLabel={label || props.placeholder} {...props} secureTextEntry={password && !visible}
         onFocus={event => { setFocused(true); props.onFocus?.(event); }} onBlur={event => { setFocused(false); props.onBlur?.(event); }}
         placeholderTextColor={palette.muted} style={[{ flex: 1, minWidth: 0, minHeight: compact ? 44 : 48, paddingHorizontal: compact ? 10 : 16, paddingVertical: compact ? 10 : 12,
-          fontFamily: "Inter", fontSize: 16, color: palette.ink }, style]} />
+          fontFamily: "Inter", fontSize: 16, color: palette.ink }, settings && Platform.OS === "web" ? { outlineWidth: 0 } : undefined, style]} />
       {!!suffix && <Txt style={{ color: palette.muted, paddingRight: compact ? 10 : 16, ...(compact ? { fontSize: 11 } : {}) }}>{suffix}</Txt>}
       {password && <Pressable accessibilityRole="button" accessibilityLabel={visible ? "Hide password" : "Show password"} onPress={() => setVisible(!visible)} style={{ padding: 14 }}>
         {visible ? <Eye size={20} color={palette.muted} /> : <EyeOff size={20} color={palette.muted} />}
@@ -120,7 +126,7 @@ export function Screen({ title, children, footer, dark, background, back = true,
   const palette = usePalette();
   const { width } = useWindowDimensions();
   const segments = useSegments() as string[];
-  const darkHeader = dark ?? (segments[0] === "shop" && !!title);
+  const darkHeader = segments[0] !== "shop" && !!dark;
   const inTab = segments[0] === "admin" || segments[0] === "rider" || segments[0] === "shop" || (segments[0] === "(user)" && !segments.some(s => ["order", "orders", "shops"].includes(s)));
   useWebAccessibility(palette.primary);
   const content = { width: "100%" as const, maxWidth, alignSelf: "center" as const, padding: padded ? width >= 768 ? 32 : 20 : 0, paddingBottom: padded ? 32 : 0, flexGrow: 1 };

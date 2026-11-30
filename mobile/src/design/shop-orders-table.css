@@ -1,0 +1,60 @@
+.shop-orders-table .recent-orders-row {
+  grid-template-columns: minmax(90px, .8fr) minmax(105px, 1.1fr) minmax(110px, 1.15fr) minmax(125px, 1.3fr) minmax(105px, 1fr) minmax(70px, .65fr);
+  padding-block: 11px;
+  align-items: start;
+  cursor: pointer;
+}
+.shop-orders-table .recent-orders-header {
+  align-items: center;
+  cursor: default;
+  color: var(--recent-muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.shop-orders-table [role="cell"][data-column] { white-space: normal; overflow-wrap: anywhere; }
+.shop-orders-table [role="cell"][data-column="status"] { display: grid; justify-items: start; gap: 5px; }
+.shop-orders-table [role="cell"][data-column="total"] { color: var(--recent-accent); }
+.shop-orders-table small { display: block; margin-top: 3px; color: var(--recent-muted); }
+.shop-orders-table-footer { padding: 0 18px 14px; }
+.shop-orders-compact-sort { display: none; }
+
+@container (max-width: 759px) {
+  .shop-orders-table .recent-orders-header { display: none; }
+  .shop-orders-compact-sort {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 13px;
+    border-bottom: 1px solid var(--recent-line);
+    background: var(--recent-surface);
+    color: var(--recent-muted);
+    font-size: 12px;
+  }
+  .shop-orders-compact-sort :is(select, button) {
+    min-height: 32px;
+    padding: 0 6px;
+    border: 1px solid var(--recent-line);
+    border-radius: 7px;
+    background: white;
+    color: var(--recent-ink);
+    font: inherit;
+  }
+  .shop-orders-compact-sort select { margin-left: 5px; }
+  .shop-orders-compact-sort select:focus-visible { outline: 2px solid var(--recent-accent); outline-offset: 2px; }
+  .shop-orders-table .recent-orders-body .recent-orders-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "customer total" "id service" "status schedule";
+    gap: 8px 12px;
+    padding: 13px;
+  }
+  .shop-orders-table .recent-orders-body .recent-orders-row [data-column] { display: block; }
+  .shop-orders-table .recent-orders-body [data-column="id"] { grid-area: id; }
+  .shop-orders-table .recent-orders-body [data-column="customer"] { grid-area: customer; }
+  .shop-orders-table .recent-orders-body [data-column="service"] { grid-area: service; }
+  .shop-orders-table .recent-orders-body [data-column="status"] { grid-area: status; }
+  .shop-orders-table .recent-orders-body [data-column="schedule"] { grid-area: schedule; }
+  .shop-orders-table .recent-orders-body [data-column="total"] { grid-area: total; align-self: center; }
+}

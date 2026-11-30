@@ -69,6 +69,7 @@ test('saving weight stores an immutable sanitized photo, updates price, and noti
 });
 
 test('measured weight updates preserve a confirmed distance fee and earnings snapshot', async () => {
+  order.workflowStatus = 'Processing';
   order.deliveryFee = 73.25;
   order.deliveryPricing = { pickupEarnings: 30, returnEarnings: 32.26, commission: 10.99 };
   const before = JSON.stringify(order.deliveryPricing);

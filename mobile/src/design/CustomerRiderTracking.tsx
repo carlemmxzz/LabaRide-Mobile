@@ -57,7 +57,7 @@ export function CustomerRiderTracking({ orderId, orderStatus, viewer = 'customer
   const age = tracking?.location ? Math.max(0, Date.parse(tracking.serverTime) - Date.parse(tracking.location.capturedAt) + Math.max(0, now - query.dataUpdatedAt)) : 0;
   const stale = !!query.error || tracking?.state === 'stale' || !!tracking?.location && age > tracking.staleAfterMs;
   const mapData = useMemo(() => ({ rider: tracking?.location || null, customer: tracking?.customer || null, shop: tracking?.shop || null, stale }), [tracking, stale]);
-  const processing = ['AtPartner', 'LaundryReceived', 'Washing', 'Drying', 'Folding'].includes(orderStatus);
+  const processing = ['AtPartner', 'LaundryReceived', 'Processing', 'Washing', 'Drying', 'Folding'].includes(orderStatus);
   const title = stale && tracking?.location ? 'Last known rider location' : tracking?.state === 'sharing' ? 'Rider location updating' : tracking?.state === 'finished' ? 'Trip finished' : tracking?.state === 'paused' ? 'Waiting for a location update' : processing ? 'Laundry is at the shop' : 'Waiting for your rider';
   if (viewer === 'customer' && tracking) return <CustomerRideTrackingPanel tracking={tracking} stale={stale} now={now} />;
   return <Card><Section title={viewer === 'rider' ? 'Your trip map' : viewer === 'shop' ? 'Assigned rider location' : 'Track your rider'} />

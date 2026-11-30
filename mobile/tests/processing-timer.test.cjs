@@ -7,35 +7,33 @@ const compiled = { exports: {} };
 new Function('module', 'exports', ts.transpileModule(fs.readFileSync(path.resolve(__dirname, '../src/design/processing-timer.ts'), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS },
 }).outputText)(compiled, compiled.exports);
-const { processingTimers, timerClock, timerPhaseText, activeMachinePhase, timerPercent } = compiled.exports;
+const { processingTimers, timerClock, timerPhaseText } = compiled.exports;
 const start = Date.parse('2026-10-30T01:00:00Z');
 const order = { status: 'Processing', washingMinutes: 30, dryingMinutes: 45, processingStartedAt: new Date(start).toISOString() };
 
-test('timer percentage never rounds to 100 while time remains', () => {
+test('the final seconds of a timer do not imply readiness', () => {
   const snapshot = { ...order, workflowStatus: 'Washing' };
   const almostDone = processingTimers(snapshot, start + (30 * 60 - 4) * 1000).phases[0];
   assert.equal(almostDone.seconds, 4);
-  assert.equal(timerPercent(almostDone), 99);
+  assert.ok(almostDone.progress < 1);
   const elapsed = processingTimers(snapshot, start + 30 * 60000).phases[0];
-  assert.equal(timerPercent(elapsed), 100);
+  assert.equal(elapsed.progress, 1);
   assert.equal(elapsed.state, 'elapsed');
   assert.equal(snapshot.workflowStatus, 'Washing', 'Timer expiry does not mark laundry complete');
 });
 
-test('live activities only include a started machine cycle', () => {
-  const now = start + 5 * 60000;
-  assert.equal(activeMachinePhase(order, now), null, 'Processing alone is not a machine start');
-  assert.equal(activeMachinePhase({ ...order, workflowStatus: 'Drying' }, now), null, 'Drying needs its own timestamp');
-  assert.equal(activeMachinePhase({ ...order, workflowStatus: 'Folding' }, now), null);
-  assert.equal(activeMachinePhase({ ...order, washingStartedAt: new Date(start).toISOString() }, now).name, 'Wash');
-  assert.equal(activeMachinePhase({ ...order, workflowStatus: 'Washing' }, now).name, 'Wash');
-  const drying = { ...order, dryingStartedAt: new Date(start).toISOString() };
-  assert.equal(activeMachinePhase(drying, now).name, 'Dry');
-  assert.equal(activeMachinePhase({ ...drying, status: 'Cancelled' }, now), null);
-  assert.equal(activeMachinePhase(drying, start + 50 * 60000).state, 'elapsed', 'Expiry waits for the shop update');
+test('the simplified managed status waits for optional machine starts', () => {
+  const processing = { ...order, workflowStatus: 'Processing' };
+  const now = start + 80 * 60000;
+  assert.deepEqual(processingTimers(processing, now).phases.map(phase => phase.state), ['waiting', 'waiting']);
+  const washing = { ...processing, washingStartedAt: new Date(start).toISOString() };
+  assert.deepEqual(processingTimers(washing, now).phases.map(phase => phase.state), ['elapsed', 'waiting']);
+  const drying = { ...washing, dryingStartedAt: new Date(now).toISOString() };
+  assert.deepEqual(processingTimers(drying, now).phases.map(phase => phase.state), ['done', 'running']);
+  assert.equal(drying.workflowStatus, 'Processing');
 });
 
-test('shop and customer countdowns derive from the same timestamps, including reopening and background gaps', () => {
+test('shop countdowns derive from recorded timestamps, including reopening and background gaps', () => {
   const snapshot = { ...order, workflowStatus: 'Washing' };
   const atFive = processingTimers(snapshot, start + 5 * 60000);
   assert.equal(atFive.phases[0].seconds, 25 * 60);

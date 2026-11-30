@@ -56,6 +56,7 @@ import { RecentNotificationsModal } from "./RecentNotificationsModal";
 import { serviceAreaLabel } from "./service-area";
 import { shopAvailability } from "./shop-hours";
 import { useShopAvailability } from "./useShopAvailability";
+import { ShopMapFinder } from "./ShopMapFinder";
 
 export function QueryState({
   loading,
@@ -180,6 +181,11 @@ export function UserHomeDesign() {
         <IconButton label="Your profile" onPress={() => router.push("/(user)/profile")}><UserRound size={22} color={palette.primary} /></IconButton></View>
       </View>
       {notificationAnchor && user && <RecentNotificationsModal anchor={notificationAnchor} onClose={() => setNotificationAnchor(null)} />}
+      <Card testID="customer-home-map" style={{ padding: 0, overflow: "hidden" }}>
+        <View style={{ paddingHorizontal: 20, paddingTop: 8 }}><Section title="Explore the neighborhood" action="View map" onPress={() => go("map")} /></View>
+        <View style={{ height: width >= 768 ? 240 : 220 }}><LaundryMap shops={shops.data || []} latitude={point?.latitude} longitude={point?.longitude}
+          onSelect={shop => router.push({ pathname: "/(user)/shops/[id]", params: { id: String(shop.id) } })} /></View>
+      </Card>
       <SearchBox onPress={() => go("search")} />
       <View style={{ gap: 12 }}>
         <Txt style={styles.heading}>Find your laundry care</Txt>
@@ -213,11 +219,6 @@ export function UserHomeDesign() {
             action={!point ? "Choose location" : undefined} onPress={() => go("add-location")} /></Card>}
         </View>
       </>}
-      <Card style={{ padding: 0, overflow: "hidden" }}>
-        <View style={{ paddingHorizontal: 20, paddingTop: 8 }}><Section title="Explore the neighborhood" action="View map" onPress={() => go("map")} /></View>
-        <View style={{ height: width >= 768 ? 240 : 220 }}><LaundryMap shops={shops.data || []} latitude={point?.latitude} longitude={point?.longitude}
-          onSelect={shop => router.push({ pathname: "/(user)/shops/[id]", params: { id: String(shop.id) } })} /></View>
-      </Card>
     </View>
   </Screen>;
 }
@@ -230,7 +231,6 @@ export function ShopsDesign({
 }) {
   const palette = usePalette();
   const { width } = useWindowDimensions();
-  const webMap = map && Platform.OS === "web";
   const [resultsWidth, setResultsWidth] = useState(0);
   const resultColumns = resultsWidth >= 960 ? 3 : resultsWidth >= 600 ? 2 : 1;
   const { go: openFlow, inShop } = useFlowNavigation();
@@ -266,14 +266,31 @@ export function ShopsDesign({
       params: { id: String(shop.id) },
     });
   }
+  const filters = <TabsRow items={["All shops", "Nearby", `Favorites${favorites.length ? ` (${favorites.length})` : ""}`]}
+    value={discoveryFilter === "all" ? "All shops" : discoveryFilter === "nearby" ? "Nearby" : `Favorites${favorites.length ? ` (${favorites.length})` : ""}`}
+    onChange={value => setDiscoveryFilter(value === "Nearby" ? "nearby" : value.startsWith("Favorites") ? "favorites" : "all")} />;
+  if (map) return <Screen title="Explore the map" maxWidth={1600}>
+    <ShopMapFinder shops={filtered} point={point}
+      distances={new Map(nearestShops(filtered, draft.address || profile.data).map(({ shop, distance }) => [shop.id, distance]))}
+      onOpen={open} controls={<>
+        <SearchBox value={query} onChangeText={setQuery} placeholder="Search shops, services, or areas" />
+        {filters}
+        <QueryState loading={shops.isLoading} error={shops.error} retry={() => shops.refetch()} />
+        {!shops.isLoading && !shops.error && <Txt accessibilityLiveRegion="polite" style={styles.muted}>
+          {filtered.length ? `${filtered.length} ${filtered.length === 1 ? "shop" : "shops"}`
+            : discoveryFilter === "nearby" && !point ? "Choose a delivery location to find shops nearby."
+            : discoveryFilter === "favorites" && !normalizedQuery ? "No favorite shops yet." : "No shops found."}
+        </Txt>}
+      </>} />
+  </Screen>;
   return (
     <Screen
-      title={map ? "Explore the map" : search ? "Find a laundry shop" : discoveryFilter === "favorites" ? "Favorite laundry shops" : discoveryFilter === "nearby" ? "Nearby laundry shops" : "All laundry shops"}
+      title={search ? "Find a laundry shop" : discoveryFilter === "favorites" ? "Favorite laundry shops" : discoveryFilter === "nearby" ? "Nearby laundry shops" : "All laundry shops"}
       dark={false}
-      background={map ? palette.surface : "white"}
+      background="white"
       scroll
       right={
-        !search && !map && (
+        !search && (
           <Pressable accessibilityRole="button" accessibilityLabel="View map" onPress={() => openFlow("map")}>
             <MapPin color={palette.primary} size={24} />
           </Pressable>
@@ -287,20 +304,11 @@ export function ShopsDesign({
             <SearchBox
               value={query}
               onChangeText={setQuery}
-              placeholder={
-                map ? "Type laundry shop name" : "Search for laundry shop"
-              }
+              placeholder="Search for laundry shop"
             />
           </View>
         </View>
-        <TabsRow items={["All shops", "Nearby", `Favorites${favorites.length ? ` (${favorites.length})` : ""}`]}
-          value={discoveryFilter === "all" ? "All shops" : discoveryFilter === "nearby" ? "Nearby" : `Favorites${favorites.length ? ` (${favorites.length})` : ""}`}
-          onChange={value => setDiscoveryFilter(value === "Nearby" ? "nearby" : value.startsWith("Favorites") ? "favorites" : "all")} />
-        {map && (
-          <View style={{ height: webMap && width >= 1000 ? 380 : 300, flexShrink: 0, borderRadius: 16, overflow: "hidden" }}>
-            <LaundryMap shops={filtered} latitude={point?.latitude} longitude={point?.longitude} onSelect={open} />
-          </View>
-        )}
+        {filters}
         {search && !query && (
           <>
             <Section title="Search History" />
@@ -326,25 +334,6 @@ export function ShopsDesign({
           retry={() => shops.refetch()}
         />
         {!shops.isLoading && !shops.error && <Txt accessibilityLiveRegion="polite" style={styles.muted}>{filtered.length} {filtered.length === 1 ? "shop" : "shops"}{normalizedQuery ? ` matching “${query.trim()}”` : ""}</Txt>}
-        {webMap ? (
-          <View style={{ gap: 16 }}>
-            <Txt accessibilityRole="header" style={styles.heading}>{filtered.length} {filtered.length === 1 ? "laundry shop" : "laundry shops"}</Txt>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 16 }}>
-              {filtered.map(shop => <View key={shop.id} style={{ width: width >= 1400 ? "31.8%" : width >= 1000 ? "48.8%" : "100%", minWidth: 0 }}>
-                <ShopCard shop={shop} onPress={() => open(shop)} />
-              </View>)}
-            </View>
-          </View>
-        ) : map ? (
-          <ScrollView
-            style={{ maxHeight: 260 }}
-            contentContainerStyle={styles.stack}
-          >
-            {filtered.map((shop) => (
-              <ShopCard key={shop.id} shop={shop} onPress={() => open(shop)} />
-            ))}
-          </ScrollView>
-        ) : (
           <View
             onLayout={({ nativeEvent }) => setResultsWidth(nativeEvent.layout.width)}
             style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 16 }}
@@ -355,7 +344,6 @@ export function ShopsDesign({
               </View>
             ))}
           </View>
-        )}
         {!shops.isLoading && !shops.error && !filtered.length && (
           <Empty
             title={query ? "No laundry shops matched" : discoveryFilter === "favorites" ? "No favorite shops yet" : discoveryFilter === "nearby" ? "No nearby shops to show" : "No laundry shops yet"}

@@ -1,0 +1,100 @@
+[data-testid="welcome-sign-in"] {
+  position: relative;
+  isolation: isolate;
+}
+
+[data-testid="welcome-sign-in"] > [role="button"] {
+  border-color: transparent !important;
+  border-radius: 999px !important;
+  background-image: linear-gradient(135deg, #096df5, #4397f3);
+  background-origin: border-box;
+  box-shadow: 0 2px 4px rgb(10 108 255 / 20%), 0 8px 18px rgb(10 108 255 / 24%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-testid="welcome-sign-in"]::before,
+  [data-testid="welcome-sign-in"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-color: #1778f5;
+    border-radius: 999px;
+    opacity: 0;
+    pointer-events: none;
+    animation: welcome-sign-in-pulse 2.8s cubic-bezier(.32, .72, 0, 1) infinite;
+  }
+
+  [data-testid="welcome-sign-in"]::after {
+    animation-delay: 450ms;
+  }
+
+  @keyframes welcome-sign-in-pulse {
+    from { transform: scale(1); opacity: .14; }
+    55%, to { transform: scale(1.32, 1.68); opacity: 0; }
+  }
+}
+
+[data-testid="welcome-browse"],
+[data-testid="welcome-walkthrough"] {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+[data-testid="welcome-browse"]::after {
+  content: "";
+  position: absolute;
+  inset: -20% auto -20% 0;
+  width: 46%;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 42%), transparent);
+  transform: translateX(-145%) skewX(-18deg);
+}
+
+[data-testid="welcome-walkthrough"]::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(135deg, #194584, #2b62bd);
+  clip-path: circle(0% at center);
+  transition: clip-path 620ms cubic-bezier(.32, .72, 0, 1);
+}
+
+[data-testid="welcome-walkthrough"] > div {
+  transition: color 260ms ease 70ms;
+}
+
+[data-testid="welcome-walkthrough"]:focus-visible::before {
+  clip-path: circle(75% at center);
+}
+
+[data-testid="welcome-walkthrough"]:focus-visible > div {
+  color: white !important;
+}
+
+@media (hover: hover) {
+  [data-testid="welcome-walkthrough"]:hover::before {
+    clip-path: circle(75% at center);
+  }
+
+  [data-testid="welcome-walkthrough"]:hover > div {
+    color: white !important;
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  [data-testid="welcome-browse"]:hover::after {
+    transform: translateX(330%) skewX(-18deg);
+    transition: transform 900ms cubic-bezier(.32, .72, 0, 1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-testid="welcome-walkthrough"]::before,
+  [data-testid="welcome-walkthrough"] > div {
+    transition: none;
+  }
+}

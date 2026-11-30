@@ -46,6 +46,7 @@ export default function DesignFlow() {
   const params = useLocalSearchParams<{
     flow: string;
     id?: string;
+    reference?: string;
     email?: string;
     status?: string;
     reason?: string;
@@ -116,7 +117,7 @@ export default function DesignFlow() {
     return (
       <SuccessDesign
         title="Order Placed"
-        subtitle="Your booking has been sent to the shop. Track its status in the Activity tab."
+        subtitle={`${params.reference ? `Booking reference ${params.reference}. ` : ""}Your booking has been sent to the shop. Track its status in the Activity tab.`}
         action="Proceed"
         onPress={() =>
           inShop ? replaceFlow("history") : router.replace({

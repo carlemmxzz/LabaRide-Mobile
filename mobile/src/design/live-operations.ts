@@ -1,5 +1,5 @@
 import type { Order } from "./data";
-import { shopOrderStatus } from "./shop-orders";
+import { shopOrderAction, shopOrderStatus } from "./shop-orders";
 
 export const operationStages = [
   { id: "awaiting", title: "Awaiting laundry", description: "Bookings, pickups & arrivals", empty: "No laundry awaiting arrival." },
@@ -9,6 +9,15 @@ export const operationStages = [
   { id: "returning", title: "Returning", description: "With rider or awaiting confirmation", empty: "No return deliveries in progress." },
 ] as const;
 export type OperationStage = (typeof operationStages)[number]["id"];
+
+export function operationMove(order: Order): (NonNullable<ReturnType<typeof shopOrderAction>> & { target: OperationStage }) | undefined {
+  const action = shopOrderAction(order);
+  if (!action) return undefined;
+  const target = action.action === "receive" || action.status === "Queued" ? "queue"
+    : action.action === "startProcessing" || action.status === "Processing" ? "processing"
+    : action.action === "ready" || action.status === "Ready" ? "ready" : undefined;
+  return target ? { ...action, target } : undefined;
+}
 
 export function operationStage(order: Order): OperationStage | null {
   const status = shopOrderStatus(order);
@@ -23,7 +32,7 @@ export function operationStage(order: Order): OperationStage | null {
 export function operationOrders(orders: Order[], query = "", service = "") {
   const search = query.trim().toLowerCase().replace(/^#/, "");
   return orders.filter(order => operationStage(order) !== null && (!service || order.serviceName === service) &&
-    `${order.id} ${order.userName} ${order.serviceName}`.toLowerCase().includes(search))
+    `${order.id} ${order.orderReference || ""} ${order.userName} ${order.serviceName}`.toLowerCase().includes(search))
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id - b.id);
 }
 

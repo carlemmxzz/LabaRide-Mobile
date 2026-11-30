@@ -11,11 +11,8 @@ import {
   Square,
   ChevronRight,
   MapPin,
-  Pencil,
-  Plus,
   Store,
   UserRound,
-  Trash2,
   Check,
   X,
 } from "lucide-react-native";
@@ -23,7 +20,7 @@ import { router, Redirect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "../store/authStore";
-import { DesktopShopSettings, SettingsLink, SettingsSaveBar, SettingsSection, useDesktopShopSettings } from './DesktopShopSettings';
+import { DesktopShopSettings, SettingsLink, SettingsSection, hasSettingsChanges, useDesktopShopSettings } from './DesktopShopSettings';
 import { ServiceCatalog } from './ServiceCatalog';
 import {
   Asset,
@@ -61,10 +58,9 @@ import {
 import { OriginalOrderDetails } from "./OriginalOrderDetails";
 import { deliveryDay } from "./delivery-slots";
 import { StatusBadge } from "./OrderScreens";
-import { shopOrderStatus } from "./shop-orders";
+import { shopOrderAction, shopOrderStatus } from "./shop-orders";
 import { QueryState } from "./UserScreens";
 import { distanceFields, distanceSettingsError } from "./service-area";
-import LaundryMap from "./LaundryMap";
 import { AddressFields, DeliveryDetails, FormError } from "./AddressFields";
 import { addressError, addressPayload, addressValues } from "./address";
 import { message, type Shop } from "./data";
@@ -77,6 +73,7 @@ import { ShopApplicationStatus } from "./ShopApprovalScreens";
 import { useLogout } from "./useLogout";
 import { DeliveryOrderDesign } from './DeliveryScreens';
 import { DashboardAnalytics } from './DashboardAnalytics';
+import { RecentOrdersTable } from './RecentOrdersTable';
 import { LiveOperationsButton } from './LiveOperationsButton';
 import { DeclineOrderModal } from './DeclineOrderModal';
 import { normalizeServiceColor, serviceCardColors, serviceColorOptions, serviceColorTaken } from './service-colors';
@@ -239,9 +236,10 @@ function TransactionRows({
       "Payment Type",
       "Total Amount",
     ];
+  const columnSize = dashboard ? { flexBasis: 132, flexGrow: 1 } : { width: 132 };
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator>
-      <View>
+    <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={dashboard ? { flexGrow: 1 } : undefined}>
+      <View style={dashboard ? { flexGrow: 1, minWidth: columns.length * 132 + (selectable ? 36 : 0) } : undefined}>
         <View
           style={[
             styles.row,
@@ -257,7 +255,7 @@ function TransactionRows({
           {columns.map((column) => (
             <Txt
               key={column}
-              style={{ width: 132, fontWeight: "600", fontSize: 12 }}
+              style={[columnSize, { fontWeight: "600", fontSize: 12 }]}
             >
               {column}
             </Txt>
@@ -310,13 +308,13 @@ function TransactionRows({
               ]
             ).map((value, i) =>
               (dashboard ? i === 4 : i === 5) ? (
-                <View key={i} style={{ width: 132, alignItems: "flex-start" }}>
+                <View key={i} style={[columnSize, { alignItems: "flex-start" }]}>
                   <StatusBadge status={order.status} />
                 </View>
               ) : (
                 <Txt
                   key={i}
-                  style={{ width: 132, paddingRight: 12, fontSize: 12 }}
+                  style={[columnSize, { paddingRight: 12, fontSize: 12 }]}
                   numberOfLines={2}
                 >
                   {value}
@@ -336,20 +334,20 @@ function TransactionRows({
 }
 export function ShopHomeDesign() {
   const palette = usePalette();
+  const { width } = useWindowDimensions();
   const { go } = useFlowNavigation();
   const owned = useOwnedShop();
   const orders = useOrders(true);
   const list = orders.data || [];
-  return <Screen title="Dashboard" back={false} right={<View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>{owned.data && <LiveOperationsButton />}<IconButton label="Notifications" onPress={() => go("shop-notifications")}><NotificationBell shopMode size={22} color={palette.primary} /></IconButton></View>}>
+  const actions = <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>{owned.data && <LiveOperationsButton />}<IconButton label="Notifications" onPress={() => go("shop-notifications")}><NotificationBell shopMode size={22} color={palette.primary} /></IconButton></View>;
+  return <Screen title={owned.data ? undefined : "Dashboard"} back={false} right={actions} maxWidth={width}>
     <View style={styles.stack}>
-      <View><Txt style={styles.title}>{owned.data?.shopName || "Your shop overview"}</Txt><Txt style={styles.muted}>Your shop’s performance at a glance.</Txt></View>
       <QueryState loading={owned.isLoading || orders.isLoading} error={owned.error || orders.error} retry={() => { owned.refetch(); orders.refetch(); }} />
-      {owned.data && <DashboardAnalytics shopId={owned.data.id} />}
+      {owned.data && <DashboardAnalytics shopId={owned.data.id} shopName={owned.data.shopName} shopReference={owned.data.shopReference} actions={actions} />}
       {!owned.isLoading && !orders.isLoading && !owned.error && !orders.error && owned.data && <>
-        <Card><Section title="Recent orders" action="View all" onPress={() => router.push("/shop/transactions")} /><TransactionsTable dashboard orders={list.slice(0, 4).map(order => ({ ...order, status: shopOrderStatus(order) }))} /></Card>
+        <RecentOrdersTable orders={list} onOrder={id => go("shop-transaction", { id: String(id) })} onViewAll={() => router.push("/shop/transactions")}
+          nativeFallback={<Card><Section title="Recent orders" action="View all" onPress={() => router.push("/shop/transactions")} /><TransactionsTable dashboard orders={list.slice(0, 4).map(order => ({ ...order, status: shopOrderStatus(order) }))} /></Card>} />
       </>}
-      {owned.data && <Card style={{ padding: 0, overflow: "hidden" }}><View style={{ paddingHorizontal: 20 }}><Section title="Shop location" action="View map" onPress={() => go("shop-location")} /></View>
-        <View style={{ height: 240 }}><LaundryMap latitude={owned.data.latitude} longitude={owned.data.longitude} shops={[owned.data]} onSelect={() => go("shop-location")} /></View></Card>}
       {!owned.isLoading && !owned.error && !owned.data && <Empty title="Set up your laundry shop" message="Register your shop to manage services and orders." action="Register your shop" onPress={() => go("register-shop")} />}
     </View>
   </Screen>;
@@ -373,22 +371,22 @@ export function ShopOrderDetailsDesign({
   const order = result.data?.find((o) => o.id === id);
   const [busy, setBusy] = useState(false);
   const [declining, setDeclining] = useState(false);
-  const timerInFlight = useRef(false);
+  const updateInFlight = useRef(false);
   const cache = useQueryClient();
   const [estimateDate, setEstimateDate] = useState("");
   const [estimateTime, setEstimateTime] = useState("");
   const [estimateReason, setEstimateReason] = useState("");
   async function startTimer(phase: "washing" | "drying") {
-    if (timerInFlight.current || busy) return;
-    timerInFlight.current = true;
+    if (updateInFlight.current) return;
+    updateInFlight.current = true;
     setBusy(true);
     try {
       await api.put(`/transactions/${id}/timer`, { phase });
-      await Promise.all(["shop-orders", "user-orders", "notifications"].map(key => cache.invalidateQueries({ queryKey: [key] })));
+      await cache.invalidateQueries({ queryKey: ["shop-orders"] });
     } catch (error) {
       fail(error);
       await cache.invalidateQueries({ queryKey: ["shop-orders"] });
-    } finally { timerInFlight.current = false; setBusy(false); }
+    } finally { updateInFlight.current = false; setBusy(false); }
   }
   useEffect(() => {
     setEstimateDate(order?.estimatedReadyAt ? deliveryDay(order.estimatedReadyAt) : "");
@@ -396,6 +394,8 @@ export function ShopOrderDetailsDesign({
     setEstimateReason("");
   }, [id, order?.estimatedReadyAt]);
   async function update(status: Order["status"], extra: Record<string, unknown> = {}) {
+    if (updateInFlight.current) return;
+    updateInFlight.current = true;
     setBusy(true);
     try {
       await api.put(`/transactions/${id}/status`, {
@@ -407,7 +407,9 @@ export function ShopOrderDetailsDesign({
       await cache.invalidateQueries({ queryKey: ["notifications"] });
     } catch (error) {
       fail(error);
+      await cache.invalidateQueries({ queryKey: ["shop-orders"] });
     } finally {
+      updateInFlight.current = false;
       setBusy(false);
     }
   }
@@ -425,17 +427,19 @@ export function ShopOrderDetailsDesign({
       </Screen>
     );
   if (order.workflowStatus) return <DeliveryOrderDesign id={id} partner />;
+  const next = shopOrderAction(order);
+  const nextStatus = next?.status;
   return <><OriginalOrderDetails order={order} partner
     timerActions={{ onStart: phase => { void startTimer(phase); }, busy }}
-    primaryAction={!["Completed", "Cancelled"].includes(order.status) ? <View style={{ flexDirection: "row", gap: 10 }}>
-      {order.status === "Pending" && <Button title="Decline" outline color={palette.danger} disabled={busy} onPress={() => setDeclining(true)} style={{ flex: 1 }} />}
-      <Button style={{ flex: 1 }}
-      title={({ Pending: "Accept order", Accepted: "Confirm laundry received", Queued: "Start processing", Processing: "Mark laundry ready", Ready: order.deliveryType === "Deliver" ? "Confirm delivered to customer" : "Confirm collected by customer" } as Record<string, string>)[order.status]}
-      busy={busy} onPress={async () => {
-        const next = ({ Pending: "Accepted", Accepted: "Queued", Queued: "Processing", Processing: "Ready", Ready: "Completed" } as Record<string, Order["status"]>)[order.status];
-        const prompts: Record<string, string> = { Accepted: "Accept this order? Processing will begin only when you select Start processing.", Queued: "Has the laundry arrived at the shop? It will enter your queue.", Processing: "Start processing now? The processing start time will be recorded.", Ready: "Is the laundry finished and ready for return?", Completed: order.deliveryType === "Deliver" ? "Has the customer received the return delivery?" : "Has the customer collected their finished laundry?" };
-        if (await confirmAction("Update laundry status", prompts[next], { confirmLabel: "Confirm" })) await update(next);
-      }} /></View> : undefined}
+    primaryAction={nextStatus && <View style={{ gap: 10 }}>
+      {order.status === "Accepted" && <Txt style={styles.muted}>Confirm receipt when the laundry is in your shop. If you are starting it now, record both steps together.</Txt>}
+      {order.status === "Processing" && <Txt style={styles.muted}>Mark the laundry ready once it is packed and ready for handover.</Txt>}
+      <View style={{ flexDirection: "row", gap: 10 }}>
+        {order.status === "Pending" && <Button title="Decline" outline color={palette.danger} disabled={busy} onPress={() => setDeclining(true)} style={{ flex: 1 }} />}
+        <Button title={next.title} style={{ flex: 1 }} busy={busy} onPress={() => update(nextStatus)} />
+      </View>
+      {order.status === "Accepted" && <Button title="Receive and start processing" outline disabled={busy} onPress={() => update("Processing", { receiveAndStart: true })} />}
+    </View>}
     confirmPickupAction={order.status === "Accepted" && order.requestedPickupAt && !order.confirmedPickupAt ? <Button title="Confirm requested laundry pickup" outline busy={busy} onPress={() => update(order.status, { confirmPickup: true })} /> : undefined}
     estimateEditor={["Queued", "Processing"].includes(order.status) ? <View style={{ gap: 10 }}>
       <Txt style={styles.muted}>Base the estimate on your queue. All times are Philippine time.</Txt>
@@ -659,6 +663,15 @@ export function ShopProfileDesign() {
     </Screen>
   );
 }
+function shopSettingsValues(shop: Shop) {
+  return {
+    ...addressValues(shop, "Work"), pinNeedsConfirmation: "false", shopName: shop.shopName,
+    contactNumber: shop.contactNumber || "", openingTime: shop.openingTime || "", closingTime: shop.closingTime || "",
+    pickupEnabled: String(shop.pickupEnabled || false), acceptingOrders: String(shop.acceptingOrders !== false),
+    ...Object.fromEntries(distanceFields.map(field => [field, shop[field] == null ? "" : String(shop[field])])),
+  };
+}
+
 export function ShopDetailsFormDesign() {
   const desktop = useDesktopShopSettings();
   const palette = usePalette();
@@ -667,17 +680,15 @@ export function ShopDetailsFormDesign() {
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [savedValues, setSavedValues] = useState<Record<string, string> | null>(null);
+  const [addressRevision, setAddressRevision] = useState(0);
   const initializedShop = useRef<number | null>(null);
   useEffect(() => {
     if (owned.data && initializedShop.current !== owned.data.id) {
       initializedShop.current = owned.data.id;
-      setValues({
-      ...addressValues(owned.data, "Work"), shopName: owned.data.shopName,
-      contactNumber: owned.data.contactNumber || "", openingTime: owned.data.openingTime || "", closingTime: owned.data.closingTime || "",
-      pickupEnabled: String(owned.data.pickupEnabled || false),
-      acceptingOrders: String(owned.data.acceptingOrders !== false),
-      ...Object.fromEntries(distanceFields.map(field => [field, owned.data![field] == null ? "" : String(owned.data![field])]))
-      });
+      const initial = shopSettingsValues(owned.data);
+      setValues(initial);
+      setSavedValues(initial);
     }
   }, [owned.data]);
   async function save() {
@@ -697,6 +708,9 @@ export function ShopDetailsFormDesign() {
       await cache.invalidateQueries({ queryKey: ["shop"] });
       await cache.invalidateQueries({ queryKey: ["shops"] });
       if (updated.approvalStatus === "Approved") {
+        const saved = shopSettingsValues(updated);
+        setValues(current => current === values ? saved : current);
+        setSavedValues(saved);
         toast.success({ title: "Shop details saved", message: "Customers will see the update." });
         return;
       }
@@ -706,33 +720,36 @@ export function ShopDetailsFormDesign() {
     } catch (failure) { setError(message(failure)); }
     finally { setBusy(false); }
   }
-  if (desktop) return <DesktopShopSettings title="Shop details" description="Keep your storefront, operating hours, and service coverage up to date." active="shop">
+  if (desktop) return <DesktopShopSettings title="Shop details" description="Keep your storefront, operating hours, and service coverage up to date." active="shop"
+    saveActions={{ dirty: hasSettingsChanges(savedValues, values), busy, error: <FormError error={error} />,
+      onSave: save, onDiscard: () => {
+        if (savedValues) setValues(savedValues);
+        setError(null);
+        setAddressRevision(revision => revision + 1);
+      } }}>
     <QueryState loading={owned.isLoading} error={owned.error} retry={() => owned.refetch()} />
     <View style={{ padding: 14, borderRadius: 12, backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE8B5', gap: 4 }}><Txt style={{ fontSize: 12, fontWeight: '600', color: '#92400E' }}>Changes that require review</Txt><Txt style={{ fontSize: 12, lineHeight: 20, color: '#92400E' }}>Changing your shop name or location requires admin approval and pauses your listing and shop mode. Hours, contact details, and service areas update immediately.</Txt></View>
     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 14 }}>
-      <View style={{ flex: 1, minWidth: 0 }}>
+      <View testID="shop-settings-business-column" style={{ flex: 1, minWidth: 0, gap: 14 }}>
         <SettingsSection title="Business information" description="The details customers use to identify and contact your shop.">
           <View style={{ flexDirection: 'row', gap: 16 }}><View style={{ flex: 2 }}><Field compact label="Shop Name *" value={values.shopName || ''} onChangeText={shopName => setValues(current => ({ ...current, shopName }))} /></View><View style={{ flex: 1 }}><Field compact label="Shop ID" value={String(owned.data?.id || '')} editable={false} /></View></View>
           <Field compact label="Contact Number *" keyboardType="phone-pad" value={values.contactNumber || ''} onChangeText={contactNumber => setValues(current => ({ ...current, contactNumber }))} />
         </SettingsSection>
-      </View>
-      <View style={{ flex: 1.25, minWidth: 0 }}>
         <SettingsSection title="Business hours" description="Operating times use Philippine time (PHT).">
           <Choice label="Accept orders during business hours" selected={values.acceptingOrders !== 'false'} onPress={() => setValues(current => ({ ...current, acceptingOrders: current.acceptingOrders === 'false' ? 'true' : 'false' }))} />
           <Txt style={{ fontSize: 12, color: palette.muted }}>Turn off to pause new bookings without changing your saved hours.</Txt>
           <View style={{ flexDirection: 'row', gap: 16 }}>{[['openingTime', 'Opening Time *', '08:00'], ['closingTime', 'Closing Time *', '18:00']].map(([key, label, initialValue]) => <View key={key} style={{ flex: 1, minWidth: 0 }}><PickerField label={label} mode="time" value={values[key] || ''} initialValue={initialValue} onChange={value => setValues(current => ({ ...current, [key]: value }))} /></View>)}</View>
         </SettingsSection>
       </View>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        {owned.data && <ShopPhotoEditor shop={owned.data} compact />}
-      </View>
+      {owned.data && <View testID="shop-settings-photo-column" style={{ width: '36%', maxWidth: 340, minWidth: 0, flexShrink: 0 }}>
+        <ShopPhotoEditor shop={owned.data} compact />
+      </View>}
     </View>
     <SettingsSection title="Service areas" description="Straight-line distances from your shop’s pin. Blank minimum = 0 km; blank maximum = no limit.">
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 20 }}><Choice label="Offer laundry collection from customers" selected={values.pickupEnabled === 'true'} onPress={() => setValues(current => ({ ...current, pickupEnabled: current.pickupEnabled === 'true' ? 'false' : 'true' }))} /><Txt style={{ flex: 1, fontSize: 12, lineHeight: 18, color: palette.muted }}>Collection covers unwashed laundry. Customer collection of finished laundry at your shop has no distance limit.</Txt></View>
       <View style={{ flexDirection: 'row', gap: 14 }}>{distanceFields.filter(field => !field.startsWith('pickup') || values.pickupEnabled === 'true').map(field => <View key={field} style={{ flex: 1, minWidth: 0 }}><Field compact label={`${field.startsWith('delivery') ? 'Delivery' : 'Collection'} ${field.includes('Min') ? 'minimum' : 'maximum'} distance (km)`} keyboardType="decimal-pad" suffix="km" placeholder={field.includes('Min') ? '0' : 'No limit'} value={values[field] || ''} onChangeText={value => setValues(current => ({ ...current, [field]: value }))} /></View>)}</View>
     </SettingsSection>
-    <SettingsSection title="Shop address" description="Set the physical address and map pin for your laundry shop."><AddressFields columns={2} values={values} setValues={setValues} /></SettingsSection>
-    <SettingsSaveBar onSave={save} busy={busy}><FormError error={error} /></SettingsSaveBar>
+    <SettingsSection title="Shop address" description="Set the physical address and map pin for your laundry shop."><AddressFields key={addressRevision} columns={2} values={values} setValues={setValues} /></SettingsSection>
   </DesktopShopSettings>;
   return <Screen title="Shop Details" background={palette.surface} footer={<View>
     <FormError error={error} /><Button title="Save Changes" color={palette.navy} busy={busy} onPress={save} />
@@ -889,16 +906,10 @@ export function ServicesDesign() {
   }
   return (
     <Screen
-      title="Services"
       back={false}
-      dark={desktop ? false : undefined}
-      maxWidth={desktop ? 1500 : 1200}
-      right={
-        <Button title="Add Service" compact color={desktop ? palette.primary : 'white'} textColor={desktop ? 'white' : palette.primary} disabled={busy}
-          icon={<Plus size={18} color={desktop ? 'white' : palette.primary} />} onPress={() => open("service")} />
-      }
+      maxWidth={desktop ? servicesWidth : 1200}
     >
-      <View style={[styles.stack, { width: "100%", maxWidth: desktop ? 1500 : 1100, alignSelf: "center" }]}>
+      <View style={styles.stack}>
         <QueryState
           loading={owned.isLoading || detail.isLoading}
           error={owned.error || detail.error}
@@ -908,97 +919,8 @@ export function ServicesDesign() {
           }}
         />
         {!dialog && <FormError error={error} />}
-        {desktop ? <ServiceCatalog services={shop?.services || []} ranges={shop?.kiloPrices || []} busy={busy} ready={!owned.isLoading && !detail.isLoading && !owned.error && !detail.error} edit={service => open('service', service)} remove={removeService} add={() => open('service')} addRange={() => open('price')} /> : <>
-        <Section title="YOUR SERVICES" />
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          {shop?.services?.map((service) => {
-            const cardColors = serviceCardColors(service.color, palette.primary);
-            return (
-            <View
-              key={service.id}
-              testID={`service-card-${service.id}`}
-              style={{
-                flexBasis: 280,
-                maxWidth: "100%",
-                flexGrow: 1,
-                padding: 18,
-                borderRadius: 12,
-                backgroundColor: cardColors.background, borderWidth: 1, borderColor: cardColors.background,
-                gap: 8,
-              }}
-            >
-              <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 14 }}>
-                <View style={{ flex: 1, minWidth: 0, gap: 8 }}>
-                  <Txt style={{ fontWeight: "700", fontSize: 20, lineHeight: 28, color: cardColors.foreground }}>
-                    {service.serviceName}
-                  </Txt>
-                  <Txt style={{ color: cardColors.foreground, fontWeight: "700", fontSize: 28, lineHeight: 36 }}>
-                    {money(service.price)}<Txt style={{ color: cardColors.foreground, fontWeight: "700", fontSize: 18 }}> / {service.packageKilos != null ? "load" : "kg"}</Txt>
-                  </Txt>
-                  {service.packageKilos != null && <View style={{ alignSelf: "flex-start", borderRadius: 8, paddingVertical: 4, paddingHorizontal: 9, backgroundColor: cardColors.detailBackground }}>
-                    <Txt style={{ color: cardColors.foreground, fontSize: 12, fontWeight: "500" }}>Up to {Number(service.packageKilos)} kg per load</Txt>
-                  </View>}
-                </View>
-                <View style={{ gap: 8 }}>
-                  <Pressable accessibilityRole="button" accessibilityLabel="Edit" accessibilityHint={"Edit " + service.serviceName}
-                    disabled={busy} accessibilityState={{ disabled: busy }} onPress={() => open("service", service)}
-                    hitSlop={6}
-                    style={({ pressed }) => ({ width: 34, height: 34, borderRadius: 10, backgroundColor: "white", alignItems: "center", justifyContent: "center", opacity: busy ? 0.5 : pressed ? 0.8 : 1 })}>
-                    <Pencil size={16} color={palette.primary} />
-                  </Pressable>
-                  <Pressable accessibilityRole="button" accessibilityLabel="Delete" accessibilityHint={"Delete " + service.serviceName}
-                    disabled={busy} accessibilityState={{ disabled: busy }} onPress={() => removeService(service)}
-                    hitSlop={6}
-                    style={({ pressed }) => ({ width: 34, height: 34, borderRadius: 10, backgroundColor: "white", alignItems: "center", justifyContent: "center", opacity: busy ? 0.5 : pressed ? 0.8 : 1 })}>
-                    <Trash2 size={16} color={palette.danger} />
-                  </Pressable>
-                </View>
-              </View>
-            </View>
-          );
-          })}
-        </View>
-        {!owned.isLoading && !detail.isLoading && !owned.error && !detail.error && !shop?.services?.length && (
-          <Empty
-            title="No services added yet"
-            action="Add Service"
-            onPress={() => open("service")}
-          />
-        )}
-        <Section title="KILO PRICING" />
-        <MenuRow
-          title="Price per Kilo Settings"
-          detail={`${shop?.kiloPrices?.length || 0} price ranges set`}
-          onPress={() => open("price")}
-        />
-        <Card>
-          <Section title="Current Price Ranges" />
-          {shop?.kiloPrices?.map((range) => (
-            <Pressable accessibilityRole="button" key={range.id} onPress={() => open("price", range)}>
-              <View style={styles.between}>
-                <Txt>
-                  {range.minKilo}kg – {range.maxKilo}kg
-                </Txt>
-                <Txt style={{ color: palette.navy, fontWeight: "600" }}>
-                  {money(range.pricePerKilo)}/kg
-                </Txt>
-                <Pencil size={16} color={palette.navy} />
-              </View>
-            </Pressable>
-          ))}
-          {!shop?.kiloPrices?.length && (
-            <Txt style={styles.muted}>No price ranges set</Txt>
-          )}
-          <Button
-            title="Add Price Range"
-            compact
-            outline
-            color={palette.navy}
-            onPress={() => open("price")}
-            style={{ alignSelf: "flex-start" }}
-          />
-        </Card>
-        </>}
+        <ServiceCatalog services={shop?.services || []} ranges={shop?.kiloPrices || []} busy={busy} ready={!owned.isLoading && !detail.isLoading && !owned.error && !detail.error} edit={service => open('service', service)} remove={removeService} add={() => open('service')} addRange={() => open('price')} />
+
       </View>
       <Modal visible={!!dialog} transparent animationType="none" onRequestClose={() => { if (!busy) setDialog(null); }}>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>

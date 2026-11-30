@@ -17,7 +17,7 @@ import { useAvailableRiderJobs } from './useRiderJobUpdates';
 import { useRiderJobSeenStore } from '../store/riderJobSeenStore';
 import { riderJobKey } from './rider-job-updates';
 
-type AvailableJob = { id: number; stage: 'Pickup' | 'Delivery'; earnings?: number | null; workflowVersion: number; serviceName: string; kilos: string; scheduledDate: string | null; scheduledTime: string | null; requestedPickupAt?: string | null; createdAt: string; shopName: string; pickupArea: string; dropoffArea: string; distanceKm: number | null };
+type AvailableJob = { id: number; orderReference?: string; stage: 'Pickup' | 'Delivery'; earnings?: number | null; workflowVersion: number; serviceName: string; kilos: string; scheduledDate: string | null; scheduledTime: string | null; requestedPickupAt?: string | null; createdAt: string; shopName: string; pickupArea: string; dropoffArea: string; distanceKm: number | null };
 export type JobBoard = { rider: { online: boolean; workload: number; capacity: number; hasPosition: boolean }; limit: number; jobs: AvailableJob[] };
 function schedule(job: AvailableJob) {
   if (job.requestedPickupAt) return new Date(job.requestedPickupAt).toLocaleString([], { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -138,7 +138,7 @@ export function RiderAvailableJobsDesign() {
                 {job.stage === 'Pickup' ? <Bike size={14} color={palette.primary} /> : <Package size={14} color={palette.primary} />}
                 <Txt style={{ color: palette.primary, fontWeight: '600', fontSize: 11 }}>{job.stage}</Txt>
               </View>
-              <Txt style={{ flex: 1, color: palette.muted, fontSize: 12, fontWeight: '600' }}>#{job.id}</Txt>
+              <Txt style={{ flex: 1, color: palette.muted, fontSize: 12, fontWeight: '600' }}>{job.orderReference || `#${job.id}`}</Txt>
               {!seen?.[riderJobKey(job)] && <View testID={`new-job-badge-${job.id}`} accessibilityLabel="New job" style={{ minWidth: 30, height: 18, borderRadius: 9, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: '#DC2626' }}><Txt style={{ color: 'white', fontSize: 10, lineHeight: 14, fontWeight: '700' }}>New</Txt></View>}
               <ChevronRight size={17} color={palette.primary} />
             </View>
@@ -181,7 +181,7 @@ export function RiderAvailableJobsDesign() {
       </View>
       {!board?.rider.hasPosition && <Txt style={{ color: palette.muted, fontSize: 12 }}>Save a dispatch position in Rider tools to see distances.</Txt>}
     </RiderDashboardPanel>}
-    {panel === 'job' && <RiderDashboardPanel title={selectedJob ? `${selectedJob.stage} · Order #${selectedJob.id}` : 'Job unavailable'} onClose={() => setPanel(null)}
+    {panel === 'job' && <RiderDashboardPanel title={selectedJob ? `${selectedJob.stage} · Order ${selectedJob.orderReference || `#${selectedJob.id}`}` : 'Job unavailable'} onClose={() => setPanel(null)}
       footer={selectedJob ? <Button title="Accept job" accessibilityLabel={`Accept ${selectedJob.stage.toLowerCase()} job #${selectedJob.id} from details`} busy={claimingId === selectedJob.id} disabled={!canClaim || busy || claimingId !== null} onPress={() => { void claim(selectedJob); }} /> : <Button title="Close" outline onPress={() => setPanel(null)} />}>
       {selectedJob ? <>
         <View style={{ gap: 4 }}><Txt style={{ fontSize: 21, fontWeight: '700' }}>{selectedJob.shopName}</Txt><Txt style={{ color: palette.muted }}>{selectedJob.serviceName} · {selectedJob.kilos} kg</Txt><Txt style={{ color: palette.primary, fontSize: 12 }}>{distance(selectedJob)}</Txt></View>

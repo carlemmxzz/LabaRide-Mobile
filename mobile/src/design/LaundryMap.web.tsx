@@ -2,18 +2,58 @@ import { useEffect, useRef } from "react";
 import { View } from "react-native";
 import type { MapProps } from "./LaundryMap";
 import { LOGO_SPLASH_B64 } from "./mapLogo";
+import { shopPhotoUri } from "./ShopPhoto";
+import { address } from "./data";
+import { shopAvailability } from "./shop-hours";
+import "./laundry-map.css";
 
 const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN || "";
+const emptyShops: NonNullable<MapProps["shops"]> = [];
 
 export default function LaundryMap({
-  shops = [],
+  shops = emptyShops,
   latitude = 13.6217,
   longitude = 123.1948,
   onSelect,
   onPin,
-  showExpand = true,
+  pinEditing,
+  hoveredShopId,
+  onHoverShop,
+  selectedShopId,
+  focusShop,
+  syncSelection = false,
 }: MapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const editor = useRef({ pinEditing, onPin });
+  const syncPin = useRef<() => void>(undefined);
+  const editingMap = pinEditing !== undefined;
+  const clickPin = editingMap ? undefined : onPin;
+  const markerElements = useRef(new Map<number, {
+    element: HTMLElement; openTooltip: () => void; closeTooltip: () => void;
+  }>());
+  const selection = useRef({ hoveredShopId, selectedShopId });
+  const zoomTo = useRef<(id: number) => void>(undefined);
+  const currentFocus = useRef(focusShop);
+
+  useEffect(() => {
+    editor.current = { pinEditing, onPin };
+    syncPin.current?.();
+  }, [onPin, pinEditing]);
+
+  useEffect(() => {
+    currentFocus.current = focusShop;
+    if (focusShop) zoomTo.current?.(focusShop.id);
+  }, [focusShop]);
+
+  useEffect(() => {
+    selection.current = { hoveredShopId, selectedShopId };
+    for (const [id, marker] of markerElements.current) {
+      marker.element.classList.toggle("laundry-map-pin-hovered", id === hoveredShopId);
+      marker.element.classList.toggle("laundry-map-pin-selected", id === selectedShopId);
+      if (id === hoveredShopId) marker.openTooltip();
+      else marker.closeTooltip();
+    }
+  }, [hoveredShopId, selectedShopId]);
 
   useEffect(() => {
     // If running in browser environment
@@ -41,7 +81,10 @@ export default function LaundryMap({
         (container as any)._leaflet_map.remove();
       }
 
-      const map = L.map(container, { zoomAnimation: false, fadeAnimation: false, markerZoomAnimation: false }).setView([latitude, longitude], 14);
+      const position = editor.current.pinEditing?.point ?? { latitude, longitude };
+      const map = L.map(container, {
+        zoomAnimation: false, fadeAnimation: false, markerZoomAnimation: false,
+      }).setView([position.latitude, position.longitude], editingMap ? 16 : 14);
       map.attributionControl.setPrefix(false);
       activeMap = map;
       (container as any)._leaflet_map = map;
@@ -56,9 +99,10 @@ export default function LaundryMap({
       ).addTo(map);
 
       const markers: any[] = [];
+      const points = new Map<number, [number, number]>();
       const shopIcon = L.divIcon({
         className: "",
-        html: '<div style="display:flex;flex-direction:column;align-items:center;filter:drop-shadow(0 3px 6px rgba(0,0,0,0.35));cursor:pointer;">' +
+        html: '<div class="laundry-map-pin-body" style="display:flex;flex-direction:column;align-items:center;filter:drop-shadow(0 3px 6px rgba(0,0,0,0.35));cursor:pointer;">' +
                 '<div style="background-color:#FFFFFF;border:2.5px solid #1E54AB;border-radius:50%;width:44px;height:44px;display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:0 2px 6px rgba(0,0,0,0.25);">' +
                   '<img src="' + LOGO_SPLASH_B64 + '" width="36" height="36" style="width:36px;height:36px;object-fit:contain;border-radius:18px;display:block;" alt="LabaRide" />' +
                 '</div>' +
@@ -104,23 +148,85 @@ export default function LaundryMap({
         );
 
       validShops.forEach((s) => {
+        points.set(s.id, [s.parsedLat, s.parsedLng]);
         const marker = L.marker([s.parsedLat, s.parsedLng], {
           icon: shopIcon,
+          title: s.shopName,
+          alt: s.shopName,
         }).addTo(map);
-        marker.bindPopup(
-          `<b>${s.shopName}</b><br/>${s.address || s.barangay || ""}`,
-        );
+        const image = marker.getElement()?.querySelector("img") as HTMLImageElement | null;
+        const photo = shopPhotoUri(s.photoUrl);
+        if (image && photo) {
+          image.onerror = () => {
+            image.onerror = null;
+            image.src = LOGO_SPLASH_B64;
+            image.style.objectFit = "contain";
+          };
+          image.style.objectFit = "cover";
+          image.src = photo;
+        }
+        if (syncSelection) {
+          const element = marker.getElement();
+          if (element) {
+            const tooltip = document.createElement("div");
+            const title = document.createElement("strong");
+            title.textContent = s.shopName;
+            const status = document.createElement("span");
+            const availability = shopAvailability(s);
+            status.textContent = availability.label;
+            if (availability.isOpen) status.className = "laundry-map-shop-open";
+            const location = document.createElement("span");
+            location.textContent = address(s);
+            tooltip.append(title, status);
+            if (location.textContent) tooltip.append(location);
+            marker.bindTooltip(tooltip, { direction: "top", offset: [0, -61], className: "laundry-map-shop-tooltip", opacity: 1 });
+            markerElements.current.set(s.id, { element, openTooltip: () => marker.openTooltip(), closeTooltip: () => marker.closeTooltip() });
+            marker.on("mouseover", () => onHoverShop?.(s.id));
+            marker.on("mouseout", () => onHoverShop?.());
+            element.dataset.shopPin = String(s.id);
+            element.setAttribute("aria-label", s.shopName);
+            element.classList.toggle("laundry-map-pin-hovered", s.id === selection.current.hoveredShopId);
+            element.classList.toggle("laundry-map-pin-selected", s.id === selection.current.selectedShopId);
+            if (s.id === selection.current.hoveredShopId) marker.openTooltip();
+          }
+        } else {
+          const popup = document.createElement("div");
+          const title = document.createElement("b");
+          title.textContent = s.shopName;
+          popup.append(title, document.createElement("br"), s.address || s.barangay || "");
+          marker.bindPopup(popup);
+        }
         marker.on("click", () => onSelect?.(s));
         markers.push(marker);
       });
 
-      if (onPin) {
+      if (editingMap) {
+        let marker: any;
+        let recenterKey = editor.current.pinEditing?.recenterKey;
+        syncPin.current = () => {
+          const pin = editor.current.pinEditing;
+          if (!pin?.point) return;
+          const coordinate = [pin.point.latitude, pin.point.longitude];
+          if (marker) marker.setLatLng(coordinate);
+          else marker = L.marker(coordinate, { icon: pinIcon, interactive: false }).addTo(map);
+          if (pin.recenterKey !== recenterKey) {
+            recenterKey = pin.recenterKey;
+            map.setView(coordinate, map.getZoom(), { animate: false });
+          }
+        };
+        syncPin.current();
+        map.on("click", (event: { latlng: { lat: number; lng: number } }) => {
+          if (!editor.current.pinEditing?.enabled) return;
+          const { lat, lng } = event.latlng;
+          editor.current.onPin?.({ latitude: Number(lat.toFixed(7)), longitude: Number(lng.toFixed(7)) });
+        });
+      } else if (clickPin) {
         const pinMarker = L.marker([latitude, longitude], {
           icon: pinIcon,
         }).addTo(map);
         map.on("click", (e: any) => {
           pinMarker.setLatLng(e.latlng);
-          onPin({ latitude: e.latlng.lat, longitude: e.latlng.lng });
+          clickPin({ latitude: e.latlng.lat, longitude: e.latlng.lng });
         });
       } else if (markers.length > 1) {
         const group = new L.featureGroup(markers);
@@ -130,6 +236,16 @@ export default function LaundryMap({
       } else {
         map.setView([13.6217, 123.1948], 11, { animate: false });
       }
+
+      zoomTo.current = id => {
+        const target = points.get(id);
+        if (!target) return;
+        const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        map.stop();
+        if (reduced) map.setView(target, 15, { animate: false });
+        else map.flyTo(target, 15, { duration: .65 });
+      };
+      if (currentFocus.current) zoomTo.current(currentFocus.current.id);
     }
 
     if (!(window as any).L) {
@@ -143,17 +259,21 @@ export default function LaundryMap({
 
     return () => {
       disposed = true;
+      syncPin.current = undefined;
+      zoomTo.current = undefined;
+      markerElements.current.clear();
       if (activeMap) {
         activeMap.stop();
         activeMap.remove();
         if ((container as any)._leaflet_map === activeMap) (container as any)._leaflet_map = null;
       }
     };
-  }, [shops, latitude, longitude, onSelect, onPin]);
+  }, [shops, latitude, longitude, onSelect, clickPin, onHoverShop, syncSelection, editingMap]);
 
   return (
     <View style={{ flex: 1, borderRadius: 12, overflow: "hidden" }}>
-      <div ref={containerRef} style={{ width: "100%", height: "100%" }} />
+      <div ref={containerRef} data-placing-pin={pinEditing?.enabled || undefined}
+        style={{ width: "100%", height: "100%" }} />
     </View>
   );
 }

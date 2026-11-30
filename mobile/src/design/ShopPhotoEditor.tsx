@@ -55,7 +55,7 @@ export function ShopPhotoEditor({ shop, compact = false }: { shop: Shop; compact
   return <Card style={compact ? { padding: 18, gap: 10, borderRadius: 14 } : undefined}>
     <Txt style={compact ? { fontSize: 15, fontWeight: '700' } : styles.heading}>Shop photo</Txt>
     <Txt style={compact ? { fontSize: 12, lineHeight: 18, color: palette.muted } : styles.muted}>{compact ? 'Your storefront photo. JPG, PNG or WebP, up to 6 MB.' : 'Show customers your storefront or laundry space. Choose a JPG, PNG or WebP photo up to 6 MB.'}</Txt>
-    <ShopPhoto name={shop.shopName} photoUrl={shop.photoUrl} style={{ maxHeight: compact ? 110 : 280 }} />
+    <ShopPhoto name={shop.shopName} photoUrl={shop.photoUrl} style={compact ? undefined : { maxHeight: 280 }} />
     <View style={[styles.row, { flexWrap: "wrap" }]}>
       <Button title={shop.photoUrl ? "Change shop photo" : "Upload shop photo"} compact={compact} busy={busy} onPress={upload}
         icon={<Camera size={18} color="white" />} />

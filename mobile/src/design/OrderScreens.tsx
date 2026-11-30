@@ -55,6 +55,7 @@ import { useLaundryDraft } from "./store";
 import { orderPricing } from "./order-pricing";
 import { validateDeliveryTime } from "./delivery-slots";
 import { ProcessingTimer } from "./ProcessingTimer";
+import { turnaroundTime } from "./TurnaroundDetails";
 import { OriginalOrderDetails } from "./OriginalOrderDetails";
 import { DeliverySchedule } from "./DeliverySchedule";
 import { QueryState } from "./UserScreens";
@@ -233,7 +234,7 @@ export function CheckoutDesign() {
       });
       await cache.invalidateQueries({ queryKey: ["user-orders"] });
       draft.clearOrder();
-      replaceFlow("order-complete", { id: String(order.id) });
+      replaceFlow("order-complete", { id: String(order.id), ...(order.orderReference ? { reference: order.orderReference } : {}) });
     } catch (error) {
       if ((error as { error?: { code?: string } })?.error?.code === 'DELIVERY_QUOTE_CHANGED') {
         await quote.refetch();
@@ -600,15 +601,15 @@ export function OrderCard({
         {new Date(order.createdAt).toLocaleString()}
       </Txt>
       <View style={styles.between}>
-        <Txt style={{ fontWeight: "600" }}>Order ID: #{order.id}</Txt>
+        <Txt style={{ fontWeight: "600" }}>Order {order.orderReference || `#${order.id}`}</Txt>
         <StatusBadge status={order.status} />
-        {order.workflowStatus && <Txt style={{ fontSize: 12 }}>{order.workflowStatus.replace(/([a-z])([A-Z])/g, '$1 $2')}</Txt>}
+        {order.workflowStatus && <Txt style={{ fontSize: 12 }}>{order.status === "Processing" ? "Processing" : order.workflowStatus.replace(/([a-z])([A-Z])/g, '$1 $2')}</Txt>}
       </View>
       <Txt style={styles.muted}>
         {shopMode ? order.userName : order.shop?.shopName || "Laundry Shop"}
       </Txt>
       <Txt style={styles.muted}>Service: {order.serviceName}</Txt>
-      <ProcessingTimer order={order} compact />
+      {shopMode && <ProcessingTimer order={order} compact />}
       <View style={styles.between}>
         <View>
           <Txt style={{ color: palette.muted, fontSize: 12 }}>Order total</Txt>
@@ -648,19 +649,8 @@ type OrderFilter = "All" | Order["status"];
 const activeOrderStatuses: Order["status"][] = ["Pending", "Accepted", "Queued", "Processing", "Ready"];
 const pastOrderStatuses: Order["status"][] = ["Completed", "Cancelled"];
 
-function customerOrderStatus(order: Order): Order["status"] {
-  const workflow = order.workflowStatus;
-  if (!workflow) return order.status;
-  if (workflow === "Completed" || workflow === "Cancelled") return workflow;
-  if (workflow === "BookingPending") return "Pending";
-  if (["AtPartner", "LaundryReceived"].includes(workflow)) return "Queued";
-  if (["Washing", "Drying", "Folding"].includes(workflow)) return "Processing";
-  if (["ReadyForCollection", "ReadyForDelivery"].includes(workflow)) return "Ready";
-  return "Accepted";
-}
-
 function isPastOrder(order: Order) {
-  return pastOrderStatuses.includes(customerOrderStatus(order));
+  return pastOrderStatuses.includes(order.status);
 }
 
 function orderDate(value: string) {
@@ -671,7 +661,7 @@ function CustomerOrderCard({ order }: { order: Order }) {
   const palette = usePalette();
   const { go } = useFlowNavigation();
   const shopName = order.shop?.shopName || "Laundry Shop";
-  const displayStatus = customerOrderStatus(order);
+  const displayStatus = order.status;
   const details = () => go("transaction-details", { id: String(order.id) });
   return (
     <Card style={{ padding: 0, gap: 0, overflow: "hidden", borderRadius: 18 }}>
@@ -705,12 +695,14 @@ function CustomerOrderCard({ order }: { order: Order }) {
             )}
           </View>
         </View>
-        {customerOrderStatus(order) === "Processing" && <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}><ProcessingTimer order={order} compact /></View>}
+        {order.estimatedReadyAt && (displayStatus === "Queued" || displayStatus === "Processing") && <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
+          <Txt style={{ color: palette.muted, fontSize: 12 }}>Estimated ready: {turnaroundTime(order.estimatedReadyAt)}</Txt>
+        </View>}
         <View style={{ minHeight: 68, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: palette.line, backgroundColor: "#FCFDFE", flexDirection: "row", alignItems: "center", gap: 12 }}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Txt style={{ fontWeight: "700", fontSize: 13 }}>View order details</Txt>
             <Txt style={{ color: palette.muted, fontSize: 11, lineHeight: 16 }}>
-              Order #{order.id} · {orderDate(order.createdAt)}
+              Order {order.orderReference || `#${order.id}`} · {orderDate(order.createdAt)}
             </Txt>
           </View>
           <StatusBadge status={displayStatus} />
@@ -787,7 +779,7 @@ export function OrdersDesign({
   const sectionStatuses = section === "Active" ? activeOrderStatuses : pastOrderStatuses;
   const filtered = allOrders.filter((order) =>
     (section === "Past" ? isPastOrder(order) : !isPastOrder(order)) &&
-    (status === "All" || customerOrderStatus(order) === status));
+    (status === "All" || order.status === status));
   useEffect(() => { setPage(0); setStatus("All"); }, [section]);
   const page = Math.min(requestedPage, Math.max(0, Math.ceil(filtered.length / ORDERS_PER_PAGE) - 1));
   useEffect(() => { setPage(page); }, [page]);

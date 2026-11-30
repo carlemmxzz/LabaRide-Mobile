@@ -32,7 +32,7 @@ export function ProcessingTimer({ order, compact = false, actions }: { order: Pr
       <View style={{ height: 3, borderRadius: 2, overflow: "hidden", backgroundColor: palette.line }}>
         <View style={{ height: 3, width: `${phase.progress * 100}%`, backgroundColor: phase.state === "elapsed" ? "#9A3412" : palette.primary }} />
       </View>
-      {actions && !order.workflowStatus && (phase.name === "Wash" ? !order.washingStartedAt && !order.dryingStartedAt : !order.dryingStartedAt) && <Button
+      {actions && (!order.workflowStatus || order.workflowStatus === "Processing") && (phase.name === "Wash" ? !order.washingStartedAt && !order.dryingStartedAt : !order.dryingStartedAt) && <Button
         title={phase.name === "Wash" ? "Start washing" : "Start drying"} compact outline busy={actions.busy}
         disabled={actions.busy || phase.name === "Dry" && !order.washingStartedAt && Number(order.washingMinutes) > 0}
         onPress={() => actions.onStart(phase.name === "Wash" ? "washing" : "drying")} />}

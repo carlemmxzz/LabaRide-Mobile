@@ -6,7 +6,13 @@ export interface MapProps {
   latitude?: number | string | null;
   longitude?: number | string | null;
   onSelect?: (shop: Shop) => void;
+  hoveredShopId?: number;
+  onHoverShop?: (id?: number) => void;
+  selectedShopId?: number;
+  focusShop?: { id: number };
+  syncSelection?: boolean;
   onPin?: (coordinate: { latitude: number; longitude: number }) => void;
+  pinEditing?: { point: { latitude: number; longitude: number } | null; enabled: boolean; recenterKey: number };
   showExpand?: boolean;
 }
 export default function LaundryMap(_props: MapProps) {

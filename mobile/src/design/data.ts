@@ -11,6 +11,9 @@ import { flowTarget } from "../navigation/flow-target";
 import type { ProcessingTimingOrder } from "./processing-timer";
 
 export interface Profile extends AddressData {
+  customerReference?: string | null;
+  adminReference?: string | null;
+  riderReference?: string | null;
   id: number;
   name: string;
   email: string;
@@ -46,6 +49,7 @@ export interface KiloPrice {
   pricePerKilo: string | number;
 }
 export interface Shop extends AddressData {
+  shopReference?: string;
   approvalStatus: "Pending" | "Approved" | "Rejected" | "Suspended";
   applicationVersion: number;
   requirementsVersion?: number;
@@ -71,6 +75,7 @@ export interface Shop extends AddressData {
   householdItems?: LaundryItem[];
 }
 export interface Order extends AddressData, ProcessingTimingOrder {
+  orderReference?: string;
   handoff?: { kind: string; arrived: boolean; released: boolean } | null;
   workflowStatus?: string | null;
   workflowVersion?: number;
@@ -78,6 +83,7 @@ export interface Order extends AddressData, ProcessingTimingOrder {
   userId: number;
   shopId: number;
   userName: string;
+  customerPhotoUrl?: string | null;
   userEmail?: string;
   userPhone?: string;
   serviceName: string;

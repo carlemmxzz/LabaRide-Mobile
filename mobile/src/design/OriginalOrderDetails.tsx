@@ -11,6 +11,7 @@ import { ProcessingTimer, type ProcessingTimerActions } from "./ProcessingTimer"
 import { orderUpdateText } from "./TurnaroundDetails";
 import { DeliveryDetails } from "./AddressFields";
 import { InvoiceButton } from './InvoiceButton';
+import { OrderDisclosure } from "./OrderDisclosure";
 
 const timestamp = (value: string) => new Date(value).toLocaleString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " (PHT)";
 
@@ -29,13 +30,15 @@ export function OriginalOrderDetails({ order, partner = false, primaryAction, bo
     { label: "Order placed", value: order.createdAt },
     { label: "Laundry received", value: order.receivedAt },
     { label: "Processing started", value: order.processingStartedAt },
-    { label: "Washing started", value: order.washingStartedAt },
-    { label: "Drying started", value: order.dryingStartedAt },
+    ...(partner ? [
+      { label: "Washing started", value: order.washingStartedAt },
+      { label: "Drying started", value: order.dryingStartedAt },
+    ] : []),
     { label: "Laundry ready", value: order.readyAt },
     { label: "Order completed", value: order.completedAt },
     { label: "Order cancelled", value: order.cancelledAt },
   ].filter((item): item is { label: string; value: string } => !!item.value).sort((a, b) => Date.parse(b.value) - Date.parse(a.value));
-  return <Screen title={`Order #${order.id}`} right={right}>
+  return <Screen title={`Order ${order.orderReference || `#${order.id}`}`} right={right}>
     <View style={{ gap: 12 }}>
       <Card style={{ padding: 16 }}>
         <View style={styles.between}>
@@ -52,7 +55,7 @@ export function OriginalOrderDetails({ order, partner = false, primaryAction, bo
       <Card testID="order-step-content" style={{ padding: 20, gap: 12, borderRadius: 20 }}>
         <View style={{ gap: 4 }}>
           <Txt style={{ fontSize: 11, fontWeight: '600', letterSpacing: 0.6, color: palette.primary }}>Step {viewedStep + 1} of 5{currentView && !progress.cancelled && !progress.complete ? " · Current step" : viewedStep > progress.current ? " · Not reached" : ""}</Txt>
-          <Txt accessibilityRole="header" style={{ fontSize: 21, fontWeight: "700" }}>{viewedStep === 1 ? "Laundry received" : viewedStep === 3 ? "Return & handover" : viewedStep === 4 ? "Order complete" : orderDetailSteps[viewedStep].title}</Txt>
+          <Txt accessibilityRole="header" style={{ fontSize: 21, fontWeight: "700" }}>{viewedStep === 1 ? order.status === "Accepted" ? "Awaiting laundry arrival" : "Laundry received" : viewedStep === 3 ? "Return & handover" : viewedStep === 4 ? "Order complete" : orderDetailSteps[viewedStep].title}</Txt>
           {!currentView && <Txt style={styles.muted}>{orderDetailSteps[viewedStep].description}</Txt>}
         </View>
         {viewedStep > progress.current ? <Txt style={styles.muted}>{progress.cancelled ? "This step was not reached before cancellation." : "This step becomes active when the earlier steps are confirmed."}</Txt> : <>
@@ -68,7 +71,6 @@ export function OriginalOrderDetails({ order, partner = false, primaryAction, bo
             {currentView && !progress.cancelled && confirmPickupAction}
           </>}
           {viewedStep === 2 && <>
-            <ProcessingTimer order={order} actions={partner && currentView && !progress.cancelled ? timerActions : undefined} />
             {!!order.processingStartedAt && <Txt style={styles.muted}>Processing started: {timestamp(order.processingStartedAt)}</Txt>}
           </>}
           {(viewedStep === 1 || viewedStep === 2) && !!order.estimatedReadyAt && <View style={{ gap: 4 }}>
@@ -85,6 +87,9 @@ export function OriginalOrderDetails({ order, partner = false, primaryAction, bo
         </>}
         {!currentView && <Button title={progress.cancelled || progress.complete ? "View final recorded step" : "Back to current step"} compact outline onPress={() => setSelectedStep(null)} />}
       </Card>
+      {partner && currentView && order.status === "Processing" && (order.washingMinutes || order.dryingMinutes) ? <OrderDisclosure title="Optional wash and dry timers">
+        <ProcessingTimer order={order} actions={timerActions} />
+      </OrderDisclosure> : null}
       {!!estimateEditor && <View style={{ display: currentView ? "flex" : "none" }}><OrderBentoGrid><OrderBentoCard title="Ready time estimate" subtitle={order.estimatedReadyAt ? timestamp(order.estimatedReadyAt) : 'No ready time shared yet'} kind="history" expandable actionLabel="Edit ready time">{estimateEditor}</OrderBentoCard></OrderBentoGrid></View>}
       <OrderBentoGrid>
       <OrderBentoCard title="Order information" subtitle={partner ? "Customer Details" : "Your pickup & delivery"} kind="location" expandable actionLabel="View details">

@@ -10,7 +10,7 @@ type Performance = { pickupEarnings: number; returnEarnings: number; periodDays:
   averagePickup: { minutes: number | null; samples: number }; averageDelivery: { minutes: number | null; samples: number };
   averageJobsPerDay: number; averageKilosPerJob: number | null; pickups: number; deliveries: number;
   week: { date: string; label: string; completed: number }[];
-  recent: { id: number; orderId: number; stage: string; status: string; shopName: string; updatedAt: string; minutes: number | null }[] };
+  recent: { id: number; orderId: number; orderReference?: string; stage: string; status: string; shopName: string; updatedAt: string; minutes: number | null }[] };
 const minutes = (value: number | null) => value == null ? '—' : `${value.toFixed(1)} min`;
 
 export function RiderPerformanceOverview() {
@@ -58,7 +58,7 @@ export function RiderPerformanceOverview() {
         <Txt style={styles.heading}>Recent job activity</Txt>
         {!data.recent.length && <Txt style={styles.muted}>Your job activity will appear here after your first assignment.</Txt>}
         {data.recent.map(job => <View key={job.id} style={{ borderLeftWidth: 3, borderLeftColor: job.status === 'Completed' ? '#10B981' : palette.primary, paddingLeft: 12, gap: 5 }}>
-          <Txt style={{ fontWeight: '600' }}>{job.stage} · Order #{job.orderId}</Txt>
+          <Txt style={{ fontWeight: '600' }}>{job.stage} · Order {job.orderReference || `#${job.orderId}`}</Txt>
           <Txt style={styles.muted}>{job.shopName} · {job.status}</Txt>
           <Txt style={{ fontSize: 11, color: palette.muted }}>{new Date(job.updatedAt).toLocaleString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}{job.minutes == null ? '' : ` · ${job.minutes.toFixed(1)} min`}</Txt>
         </View>)}

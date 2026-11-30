@@ -44,7 +44,7 @@ import { useLaundryDraft } from "./store";
 import { ProfilePhotoControl } from "./ProfilePhotoControl";
 import { useLogout } from "./useLogout";
 import { ShopAccountCredibility } from './ShopRequirements';
-import { DesktopShopSettings, SettingsSaveBar, SettingsSection, useDesktopShopSettings } from './DesktopShopSettings';
+import { DesktopShopSettings, SettingsSaveBar, SettingsSection, hasSettingsChanges, useDesktopShopSettings } from './DesktopShopSettings';
 import { CustomerProfileFrame, ProfileFact, useDesktopCustomerProfile } from './CustomerProfileFrame';
 
 export function UserProfileDesign() {
@@ -60,7 +60,7 @@ export function UserProfileDesign() {
     <QueryState loading={profile.isLoading} error={profile.error} retry={() => profile.refetch()} />
     <Card style={{ padding: 22, flexDirection: 'row', alignItems: 'center', gap: 20 }}>
       <ProfilePhotoControl userId={user.id} photoUrl={data?.photoUrl} size={88} />
-      <View style={{ flex: 1, minWidth: 0, gap: 4 }}><Txt style={{ fontSize: 22, lineHeight: 30, fontWeight: '700' }}>{data?.name}</Txt><Txt selectable style={{ fontSize: 13, color: palette.muted }}>{data?.email}</Txt><Txt style={{ fontSize: 11, color: palette.muted }}>Customer account · #{user.id}</Txt></View>
+      <View style={{ flex: 1, minWidth: 0, gap: 4 }}><Txt style={{ fontSize: 22, lineHeight: 30, fontWeight: '700' }}>{data?.name}</Txt><Txt selectable style={{ fontSize: 13, color: palette.muted }}>{data?.email}</Txt><Txt style={{ fontSize: 11, color: palette.muted }}>Customer account · {profile.data?.customerReference || `#${user.id}`}</Txt></View>
       <Button title="Edit profile" compact outline icon={<Pencil size={15} color={palette.primary} />} onPress={() => go('edit-profile')} />
     </Card>
     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 18 }}>
@@ -187,12 +187,12 @@ export function EditProfileDesign({ account = false }: { account?: boolean }) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [editKey, setEditKey] = useState<string | null>(null);
+  const [savedValues, setSavedValues] = useState<Record<string, string> | null>(null);
   const initializedProfile = useRef<number | null>(null);
   useEffect(() => {
-    if (profile.data && (!customerDesktop || initializedProfile.current !== profile.data.id)) {
+    if (profile.data && (!(customerDesktop || desktop) || initializedProfile.current !== profile.data.id)) {
       initializedProfile.current = profile.data.id;
-      setValues(
-        Object.fromEntries(
+      const initial = Object.fromEntries(
           Object.entries(profile.data).map(([key, value]) => [
             key,
             value == null
@@ -203,12 +203,13 @@ export function EditProfileDesign({ account = false }: { account?: boolean }) {
                   : value
                 : String(value),
           ]),
-        ),
-      );
+        );
+      setValues(initial);
+      setSavedValues(initial);
     }
-  }, [profile.data, customerDesktop]);
+  }, [profile.data, customerDesktop, desktop]);
   async function save() {
-    if (!auth.user) return;
+    if (!auth.user || busy) return;
     if (values.name?.trim().length < 2)
       return notify("Profile", "Please enter your full name.");
     if (
@@ -237,7 +238,11 @@ export function EditProfileDesign({ account = false }: { account?: boolean }) {
       await auth.setAuth(user, auth.token!);
       cache.setQueryData(["user", user.id], user);
       toast.success({ title: "Profile updated", message: "Your changes are saved." });
-      if (customerDesktop) router.replace('/(user)/profile'); else router.back();
+      if (desktop && account) {
+        const saved = { ...values, name: user.name ?? '', phone: user.phone ?? '' };
+        setValues(saved);
+        setSavedValues(saved);
+      } else if (customerDesktop) router.replace('/(user)/profile'); else router.back();
     } catch (error) {
       fail(error);
     } finally {
@@ -263,16 +268,16 @@ export function EditProfileDesign({ account = false }: { account?: boolean }) {
       </View>
     </View>
   </CustomerProfileFrame>;
-  if (desktop && account) return <DesktopShopSettings title="Account information" description="Manage your personal details and shop verification records." active="account">
+  if (desktop && account) return <DesktopShopSettings title="Account information" description="Manage your personal details and shop verification records." active="account"
+    saveActions={{ dirty: hasSettingsChanges(savedValues, values), busy, onSave: save, onDiscard: () => { if (savedValues) setValues(savedValues); } }}>
     <QueryState loading={profile.isLoading} error={profile.error} retry={() => profile.refetch()} />
     <SettingsSection title="Personal information" description="Keep your name and contact number current so we can reach you.">
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: palette.line }}>
         <View style={{ width: 48, height: 48, borderRadius: 15, backgroundColor: palette.soft, alignItems: 'center', justifyContent: 'center' }}><Txt style={{ fontSize: 18, fontWeight: '700', color: palette.primary }}>{(values.name || auth.user?.name || 'A').trim().split(/\s+/).map(part => part[0]).slice(0, 2).join('').toUpperCase()}</Txt></View>
         <View style={{ flex: 1, minWidth: 0 }}><Txt style={{ fontSize: 15, fontWeight: '600' }}>{values.name || auth.user?.name}</Txt><Txt style={{ fontSize: 12, color: palette.muted }}>{values.email || auth.user?.email}</Txt></View>
-        <Txt style={{ fontSize: 12, color: palette.muted }}>Account #{auth.user?.id}</Txt>
+        <Txt style={{ fontSize: 12, color: palette.muted }}>{profile.data?.adminReference || profile.data?.customerReference || `Account #${auth.user?.id}`}</Txt>
       </View>
-      <View style={{ flexDirection: 'row', gap: 16 }}>{[{ key: 'name', label: 'Name' }, { key: 'phone', label: 'Contact Number' }, { key: 'email', label: 'Email Address' }].map(field => <View key={field.key} style={{ flex: 1, minWidth: 0 }}><Field compact label={field.label} keyboardType={field.key === 'phone' ? 'phone-pad' : field.key === 'email' ? 'email-address' : 'default'} value={values[field.key] || ''} editable={field.key !== 'email'} onChangeText={value => setValues(current => ({ ...current, [field.key]: value }))} />{field.key === 'email' && <Txt style={{ fontSize: 11, color: palette.muted, marginTop: 6 }}>Your sign-in email is read-only.</Txt>}</View>)}</View>
-      <SettingsSaveBar onSave={save} busy={busy} />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>{[{ key: 'name', label: 'Name' }, { key: 'phone', label: 'Contact Number' }, { key: 'email', label: 'Email Address' }].map(field => <View key={field.key} style={{ flexBasis: '45%', flexGrow: 1, minWidth: 0 }}><Field compact label={field.label} keyboardType={field.key === 'phone' ? 'phone-pad' : field.key === 'email' ? 'email-address' : 'default'} value={values[field.key] || ''} editable={field.key !== 'email' && !busy} onChangeText={value => setValues(current => ({ ...current, [field.key]: value }))} />{field.key === 'email' && <Txt style={{ fontSize: 11, color: palette.muted, marginTop: 6 }}>Your sign-in email is read-only.</Txt>}</View>)}</View>
     </SettingsSection>
     <ShopAccountCredibility compact />
     <Card style={{ padding: 16, flexDirection: 'row', alignItems: 'center', gap: 16 }}><View style={{ flex: 1, gap: 2 }}><Txt style={{ fontSize: 14, fontWeight: '600' }}>Account access</Txt><Txt style={{ fontSize: 12, color: palette.muted }}>Manage your password or close your account.</Txt></View><Button title="Change Password" compact outline onPress={() => go('change-password')} /><Button title="Delete Account" compact outline color={palette.danger} onPress={() => go('delete-account')} /></Card>
@@ -506,7 +511,7 @@ export function ChangePasswordDesign({
   const [busy, setBusy] = useState(false);
   const user = useAuthStore((state) => state.user);
   async function save() {
-    if (!user) return;
+    if (!user || busy) return;
     if (!current || password.length < 6 || (!security && password !== confirm))
       return notify(
         "Change Password",
@@ -529,14 +534,15 @@ export function ChangePasswordDesign({
       setBusy(false);
     }
   }
-  if (shopDesktop) return <DesktopShopSettings title={security ? 'Security' : 'Change password'} description="Manage the password you use to sign in to your account." active="security">
+  if (shopDesktop) return <DesktopShopSettings title={security ? 'Security' : 'Change password'} description="Manage the password you use to sign in to your account." active="security"
+    saveActions={{ dirty: Boolean(current || password || confirm), busy, title: security ? 'Save' : 'Confirm',
+      onSave: save, onDiscard: () => { setCurrent(''); setPassword(''); setConfirm(''); } }}>
     <SettingsSection title="Change Password" description="Enter your current password and choose a new password with at least 6 characters.">
       <View style={{ maxWidth: 520, gap: 16 }}>
-        <Field compact label="Current Password" password placeholder="Enter current password" value={current} onChangeText={setCurrent} autoComplete="current-password" />
-        <Field compact label="New Password" password placeholder="Enter new password" value={password} onChangeText={setPassword} autoComplete="new-password" />
-        {!security && <Field compact label="Confirm New Password" password placeholder="Confirm new password" value={confirm} onChangeText={setConfirm} autoComplete="new-password" />}
+        <Field compact label="Current Password" password placeholder="Enter current password" value={current} editable={!busy} onChangeText={setCurrent} autoComplete="current-password" />
+        <Field compact label="New Password" password placeholder="Enter new password" value={password} editable={!busy} onChangeText={setPassword} autoComplete="new-password" />
+        {!security && <Field compact label="Confirm New Password" password placeholder="Confirm new password" value={confirm} editable={!busy} onChangeText={setConfirm} autoComplete="new-password" />}
       </View>
-      <SettingsSaveBar title={security ? 'Save' : 'Confirm'} onSave={save} busy={busy} />
     </SettingsSection>
     {security && <SettingsSection title="Two-factor Authentication" description="An additional verification step when signing in."><View style={{ flexDirection: 'row', gap: 16, alignItems: 'center', justifyContent: 'space-between' }}><View style={{ flex: 1, gap: 4 }}><Txt style={{ fontSize: 12, fontWeight: '600', color: palette.muted }}>Not available yet</Txt><Txt style={{ fontSize: 13, color: palette.muted }}>Two-factor authentication is not available yet.</Txt></View><Switch value={false} disabled accessibilityLabel="Two-factor authentication is not available" trackColor={{ false: '#D1D5DB', true: palette.primary }} /></View></SettingsSection>}
   </DesktopShopSettings>;

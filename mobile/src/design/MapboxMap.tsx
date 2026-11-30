@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   StyleSheet,
@@ -22,6 +22,7 @@ import {
 import type { MapProps } from "./LaundryMap";
 import { Txt } from "./ui";
 import { flutterAssets } from "./assets";
+import { shopPhotoUri } from "./ShopPhoto";
 
 const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN || "";
 
@@ -36,11 +37,21 @@ if (MAPBOX_TOKEN) {
 const CAMSUR_CENTER = { latitude: 13.6217, longitude: 123.1948 };
 const LOGO_SOURCE = flutterAssets["logosplash.jpg"];
 
+function MapPinPhoto({ photoUrl }: { photoUrl?: string | null }) {
+  const uri = shopPhotoUri(photoUrl);
+  const [failed, setFailed] = useState<string>();
+  const photo = uri && uri !== failed ? uri : undefined;
+  return <Image source={photo ? { uri: photo } : LOGO_SOURCE} style={styles.logoImage}
+    resizeMode={photo ? "cover" : "contain"} onError={() => setFailed(uri)} />;
+}
+
 function MapContent({
   cameraRef,
   validShops,
   centerLat,
   centerLng,
+  selectedShopId,
+  focusShop,
   onSelect,
   onPin,
 }: {
@@ -49,15 +60,25 @@ function MapContent({
     id: number | string;
     parsedLat: number;
     parsedLng: number;
+    photoUrl?: string | null;
     [key: string]: unknown;
   }>;
   centerLat: number;
   centerLng: number;
+  selectedShopId?: number;
+  focusShop?: MapProps["focusShop"];
   onSelect?: MapProps["onSelect"];
   onPin?: MapProps["onPin"];
 }) {
   const localCameraRef = useRef<Mapbox.Camera>(null);
   const activeCameraRef = cameraRef || localCameraRef;
+  useEffect(() => {
+    if (!focusShop) return;
+    const shop = validShops.find(item => item.id === focusShop.id);
+    if (shop) activeCameraRef.current?.setCamera({
+      centerCoordinate: [shop.parsedLng, shop.parsedLat], zoomLevel: 15, animationDuration: 650,
+    });
+  }, [activeCameraRef, focusShop, validShops]);
 
   return (
     <Mapbox.MapView
@@ -94,12 +115,8 @@ function MapContent({
             onPress={() => onSelect?.(shop as any)}
             style={styles.markerContainer}
           >
-            <View style={styles.logoBubble}>
-              <Image
-                source={LOGO_SOURCE}
-                style={styles.logoImage}
-                resizeMode="contain"
-              />
+            <View style={[styles.logoBubble, selectedShopId === shop.id && { borderWidth: 4, backgroundColor: "#DEEBFF" }]}>
+              <MapPinPhoto photoUrl={shop.photoUrl} />
             </View>
             <View style={styles.arrow} />
           </Pressable>
@@ -130,6 +147,8 @@ export default function MapboxMap({
   onSelect,
   onPin,
   showExpand = true,
+  selectedShopId,
+  focusShop,
 }: MapProps) {
   const [fullscreen, setFullscreen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -199,6 +218,8 @@ export default function MapboxMap({
         centerLat={centerLat}
         centerLng={centerLng}
         onSelect={onSelect}
+        selectedShopId={selectedShopId}
+        focusShop={focusShop}
         onPin={onPin}
       />
 
