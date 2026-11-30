@@ -8,6 +8,8 @@ export function useWebAccessibility(primary: string) {
     style.textContent = `
       :root { color-scheme: light; accent-color: ${primary}; }
       :focus-visible { outline: 3px solid ${primary} !important; outline-offset: 3px; }
+      [data-testid="search-field"]:focus-within { outline: 2px solid ${primary}; outline-offset: -1px; }
+      [data-testid="search-field"] input:focus { outline: none !important; }
       input, textarea, select { font: inherit; }
       a { color: inherit; text-decoration: none; }
       [role="button"], [role="tab"], a { touch-action: manipulation; }

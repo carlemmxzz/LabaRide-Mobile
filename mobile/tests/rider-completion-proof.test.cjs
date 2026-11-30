@@ -20,7 +20,7 @@ function render(stage, photos, flags = {}) {
     useAuthStore: select => select({ user: { id: 3 } }),
     useQuery: options => options.queryKey[1] === 'handover-photos' ? { data: photos, isError: false, isFetching: false, ...flags } : { data: { rider: { online: true }, jobs: [job] } },
     useCommand: () => ({ busy: false }), useLogout: () => {}, usePalette: () => ({}),
-    useWindowDimensions: () => ({ width: 390 }),
+    useWindowDimensions: () => ({ width: 390 }), isRiderDesktop: () => false,
     useState: initial => [stateIndex++ === 1 ? 10 : initial, () => {}], useEffect: () => {},
     money: String, label: String, stamp: String, stepStamp: String, scheduleLabel: () => 'Today', Platform: { OS: 'web' },
   };

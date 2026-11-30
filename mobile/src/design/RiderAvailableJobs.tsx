@@ -1,4 +1,4 @@
-import { RiderHeader } from './RiderHeader';
+import { isRiderDesktop, RiderHeader } from './RiderHeader';
 import { toast } from "./toast-service";
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, View, useWindowDimensions } from 'react-native';
@@ -6,7 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import * as Location from 'expo-location';
 import { Bike, ChevronRight, Clock3, MapPin, Menu, Package, RefreshCw, SlidersHorizontal } from 'lucide-react-native';
-import { api, message } from './data';
+import { address, api, message, useProfile } from './data';
 import { useAuthStore } from '../store/authStore';
 import { useLogout } from './useLogout';
 import { RiderLocationSharingControl } from './RiderLocationSharing';
@@ -28,6 +28,7 @@ function schedule(job: AvailableJob) {
 
 export function RiderAvailableJobsDesign() {
   const user = useAuthStore(state => state.user);
+  const profile = useProfile();
   const seen = useRiderJobSeenStore(state => user ? state.seenByRider[user.id] : undefined);
   const markSeen = useRiderJobSeenStore(state => state.markSeen);
   const query = useAvailableRiderJobs();
@@ -35,6 +36,8 @@ export function RiderAvailableJobsDesign() {
   const logout = useLogout();
   const palette = usePalette();
   const { width } = useWindowDimensions();
+  const desktop = isRiderDesktop(width);
+  const shortLocation = address(profile.data).split(',').map(part => part.trim()).filter(Boolean).slice(0, 2).join(', ') || 'No address saved';
   const [filter, setFilter] = useState('All');
   const [sort, setSort] = useState('Oldest first');
   const [busy, setBusy] = useState(false);
@@ -88,12 +91,13 @@ export function RiderAvailableJobsDesign() {
     } catch (failure) { setError(message(failure)); await query.refetch(); }
     finally { pending.current = false; setBusy(false); setClaimingId(null); }
   }
-  return <Screen header={<RiderHeader />} back={false}>
-    <View style={{ gap: 14 }}>
-      <View style={styles.between}><Txt style={styles.heading}>Order requests</Txt><View style={{ flexDirection: 'row', gap: 4 }}>
+  const tools = <View testID="rider-request-actions" style={{ flexDirection: 'row', gap: 4 }}>
     <IconButton label="Refresh jobs" onPress={() => { if (!query.isFetching) void query.refetch(); }}>{query.isFetching ? <ActivityIndicator size="small" color={palette.primary} /> : <RefreshCw size={20} color={palette.primary} />}</IconButton>
     <IconButton label="Open rider tools" onPress={() => setPanel('tools')}><Menu size={21} color={palette.primary} /></IconButton>
-  </View></View>
+  </View>;
+  const jobCount = <Txt accessibilityLiveRegion="polite" style={{ flexShrink: 0, fontWeight: '600', fontSize: 13 }}>{query.isError ? 'Saved jobs' : jobs.length + (jobs.length === 1 ? ' job' : ' jobs')}</Txt>;
+  return <Screen header={<RiderHeader title="Order requests" subtitle="Find your next trip." />} back={false}>
+    <View style={{ gap: 14 }}>
 
       {query.isLoading && <ActivityIndicator accessibilityLabel="Loading dashboard" color={palette.primary} />}
       {!!query.error && <Empty title="Unable to load jobs" message={message(query.error)} action="Retry" onPress={() => { void query.refetch(); }} />}
@@ -123,12 +127,18 @@ export function RiderAvailableJobsDesign() {
               {(filter !== 'All' || sort !== 'Oldest first') && <View style={{ position: 'absolute', top: 7, right: 7, width: 5, height: 5, borderRadius: 3, backgroundColor: palette.primary }} />}
             </IconButton>
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <Txt accessibilityLiveRegion="polite" style={{ fontWeight: '600', fontSize: 13 }}>{query.isError ? 'Saved jobs' : jobs.length + (jobs.length === 1 ? ' job' : ' jobs')}</Txt>
-            <Txt style={{ fontSize: 11, color: palette.muted }}>{sort}</Txt>
+          <View testID="rider-request-summary" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <View style={{ flex: desktop ? 1 : undefined, width: desktop ? undefined : '100%', minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              {jobCount}
+              <View testID="rider-location-chip" style={{ flexShrink: 1, maxWidth: 280, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'white', borderWidth: 1, borderColor: palette.line, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 7 }}>
+                <MapPin size={15} color={palette.muted} /><Txt numberOfLines={1} style={{ flexShrink: 1, fontSize: 12, color: palette.muted }}>{shortLocation}</Txt>
+              </View>
+            </View>
+            <View style={{ width: desktop ? undefined : '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}><Txt style={{ fontSize: 11, color: palette.muted }}>{sort}</Txt>{tools}</View>
           </View>
         </>}
       </>}
+      {(!board || !board.rider.online) && <View style={{ alignItems: 'flex-end' }}>{tools}</View>}
       {!!error && <Txt accessibilityRole="alert" style={{ color: palette.danger }}>{error}</Txt>}
       {board?.rider.online && !query.isError && <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 }}>
         {jobs.map(job => <Card key={job.id} testID={`available-job-${job.id}`} style={{ width: width >= 768 ? '48.8%' : '100%', padding: 14, gap: 8 }}>

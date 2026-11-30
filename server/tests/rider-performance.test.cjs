@@ -50,3 +50,14 @@ test('Philippine calendar dates and 30-day boundaries exclude future and old com
   assert.equal(result.completed, 1); assert.equal(result.week.at(-1).date, '2026-11-04'); assert.equal(result.week.at(-1).completed, 1);
   assert.equal(result.averagePickup.minutes, null, 'negative trip intervals are excluded');
 });
+
+test('recent activity keeps a bounded scrollable history instead of stopping at six jobs', () => {
+  const jobs = Array.from({ length: 51 }, (_, index) => fixture({
+    id: index + 1, transactionId: index + 1,
+    updatedAt: new Date(now.getTime() - index * 60000),
+  }));
+  const recent = performanceSummary(jobs, now).recent;
+  assert.equal(recent.length, 50);
+  assert.equal(recent[0].id, 1);
+  assert.equal(recent.at(-1).id, 50);
+});

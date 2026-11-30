@@ -35,7 +35,7 @@ export function RecentNotificationsModal({ anchor, onClose }: {
   const recent = [...(orders.data || [])]
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() || b.id - a.id)
     .slice(0, 5);
-  useNotificationVisibility({ shopMode: false }, recent);
+  useNotificationVisibility({ shopMode: false }, orders.data);
 
   return <Modal visible transparent statusBarTranslucent animationType="fade" onRequestClose={onClose}
     aria-labelledby="recent-notifications-title"

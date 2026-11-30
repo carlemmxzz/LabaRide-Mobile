@@ -41,7 +41,9 @@ export function performanceSummary(jobs: PerformanceJob[], now = new Date()) {
     averageKilosPerJob: completed.length ? Math.round(totalKilos / completed.length * 10) / 10 : null,
     pickups: completed.filter(item => item.job.stage === 'Pickup').length,
     deliveries: completed.filter(item => item.job.stage === 'Delivery').length, week,
-    recent: [...timings].sort((a, b) => b.job.updatedAt.getTime() - a.job.updatedAt.getTime()).slice(0, 6).map(({ job, duration }) => ({
+    // The dashboard viewport shows five activities at a time, then scrolls for
+    // older entries. Keep a bounded history so additional activity is reachable.
+    recent: [...timings].sort((a, b) => b.job.updatedAt.getTime() - a.job.updatedAt.getTime()).slice(0, 50).map(({ job, duration }) => ({
       id: job.id, orderId: job.transactionId, orderReference: job.transaction.orderReference, stage: job.stage, status: job.status, shopName: job.transaction.shop.shopName,
       updatedAt: job.updatedAt.toISOString(), minutes: job.status === 'Completed' ? duration : null,
     })),

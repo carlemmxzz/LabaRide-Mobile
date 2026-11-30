@@ -25,7 +25,11 @@ function harness(shopMode) {
   const requests = [], navigation = [];
   let query, cache;
   const context = {
-    useRef: value => ({ current: value }), useState: value => [value, () => {}],
+    useRef: value => ({ current: value }), useState: value => [value, () => {}], useMemo: fn => fn(),
+    useWindowDimensions: () => ({ width: 1440 }), Platform: { OS: 'web' },
+    Animated: { Value: class { interpolate() { return 0; } }, ScrollView: 'ScrollView', View: 'View' },
+    PanResponder: { create: () => ({ panHandlers: {} }) },
+    useNotificationInboxStore: select => select({ byScope: {}, togglePin() {}, setArchived() {} }),
     useIsFocused: () => true, useNotificationVisibility() {},
     exports: {}, React, styles: {}, usePalette: () => ({}),
     useAuthStore: select => select({ user: { id: 7 } }),
@@ -35,7 +39,7 @@ function harness(shopMode) {
     router: { push: target => navigation.push(target) },
     go: (...args) => navigation.push(args), fail: error => { throw error; },
   };
-  for (const name of ['Pressable', 'View', 'Screen', 'Section', 'Txt', 'Empty', 'QueryState']) context[name] = name;
+  for (const name of ['Pressable', 'View', 'Screen', 'Section', 'Txt', 'Empty', 'QueryState', 'NotificationCard', 'ShopNotifications']) context[name] = name;
   vm.runInNewContext(hooksCompiled, context); Object.assign(context, context.exports);
   vm.runInNewContext(compiled, context);
   const root = context.exports.NotificationsDesign({ shopMode });
@@ -43,10 +47,11 @@ function harness(shopMode) {
   function walk(node) {
     if (Array.isArray(node)) return node.forEach(walk);
     if (!node?.props) return;
-    if (node.type === 'Pressable') buttons.push(node);
+    if (node.type === 'NotificationCard') buttons.push(node);
     walk(node.props.children);
   }
-  walk(root);
+  if (shopMode) root.props.items.forEach(item => walk(root.props.renderItem(item)));
+  else walk(root);
   return { buttons, requests, navigation, query, get cache() { return cache; } };
 }
 
@@ -56,7 +61,7 @@ test('separate events for the same order remain visible and use authenticated po
   assert.equal(app.query.refetchInterval, false, 'the screen observes the root poller');
   await app.query.queryFn();
   assert.equal(app.requests[0], '/notifications?shopMode=false');
-  await app.buttons[0].props.onPress();
+  await app.buttons.find(button => button.props.item.id === 1).props.onPress();
   assert.equal(app.requests[1], '/notifications/1/read');
   assert.ok(app.cache[0].readAt);
   assert.equal(app.cache[1].readAt, null);

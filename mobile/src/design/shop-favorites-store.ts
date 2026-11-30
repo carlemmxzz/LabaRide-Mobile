@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
+import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import { Platform } from "react-native";
 
 type FavoritesState = {
@@ -9,7 +9,7 @@ type FavoritesState = {
 };
 export const emptyFavoriteIds: number[] = [];
 
-const storage = createJSONStorage(() => Platform.OS === "web" ? {
+const storage = createJSONStorage((): StateStorage<void | Promise<void>> => Platform.OS === "web" ? {
   getItem: key => typeof window === "undefined" ? null : window.localStorage.getItem(key),
   setItem: (key, value) => { if (typeof window !== "undefined") window.localStorage.setItem(key, value); },
   removeItem: key => { if (typeof window !== "undefined") window.localStorage.removeItem(key); },

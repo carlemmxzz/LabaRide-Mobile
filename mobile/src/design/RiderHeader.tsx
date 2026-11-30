@@ -9,13 +9,17 @@ import { IconButton, Txt, usePalette } from './ui';
 
 import { useLogout } from './useLogout';
 
-export function RiderHeader() {
+export const isRiderDesktop = (width: number) => Platform.OS === 'web' && width >= 1024;
+
+export function RiderHeader({ title, subtitle }: { title?: string; subtitle?: string }) {
   const user = useAuthStore(state => state.user);
   const profile = useProfile();
   const { width, height } = useWindowDimensions();
   const palette = usePalette();
   const logout = useLogout();
-  const desktop = Platform.OS === 'web' && width >= 1024;
+  const desktop = isRiderDesktop(width);
+  const slim = !!title;
+  const actionSize = slim && desktop ? 48 : 44;
   const trigger = useRef<View>(null);
   const firstItem = useRef<View>(null);
   const lastItem = useRef<View>(null);
@@ -43,23 +47,30 @@ export function RiderHeader() {
   const menuWidth = 220;
   const name = (profile.data?.name || user?.name || 'rider').trim().split(/\s+/)[0];
   const location = address(profile.data) || 'No address saved';
-  const blue = '#2457AD';
+  const blue = slim ? palette.primary : '#2457AD';
+  const headingStyle = { fontSize: width >= 768 ? 32 : 25, lineHeight: width >= 768 ? 40 : 34, fontWeight: '700' as const, color: '#252638', letterSpacing: -0.5 };
+  const subtitleStyle = { fontSize: 12, lineHeight: 18, color: '#626B7D' };
   return <>
-    <View testID="rider-header" style={{ backgroundColor: '#F6F7FC' }}>
-      <View style={{ width: '100%', maxWidth: 1200, alignSelf: 'center', paddingHorizontal: width >= 768 ? 32 : 20, paddingTop: width >= 768 ? 30 : 20, paddingBottom: 12, flexDirection: 'row', alignItems: 'flex-start', gap: 16 }}>
-        <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
-          <Txt accessibilityRole="header" numberOfLines={1} style={{ fontSize: width >= 768 ? 32 : 25, lineHeight: width >= 768 ? 40 : 34, fontWeight: '700', color: '#252638', letterSpacing: -0.5 }}>Hello, {name}</Txt>
+    <View testID="rider-header" style={{ minHeight: slim ? width >= 768 ? 115 : 99 : undefined, flexShrink: 0, backgroundColor: '#F6F7FC' }}>
+      <View style={{ width: '100%', maxWidth: 1200, alignSelf: 'center', paddingHorizontal: width >= 768 ? 32 : 20, paddingTop: width >= 768 ? 30 : 20, paddingBottom: 12, gap: 5 }}>
+        <View style={{ width: '100%', flexDirection: 'row', alignItems: 'flex-start', gap: 16 }}>
+        {slim ? <View style={{ flex: 1, minWidth: 0, paddingTop: 6, gap: 6 }}>
+          <Txt accessibilityRole="header" style={headingStyle}>{title}</Txt>
+          {!!subtitle && <Txt testID="rider-header-subtitle" style={subtitleStyle}>{subtitle}</Txt>}
+        </View> : <View style={{ flex: 1, minWidth: 0, paddingTop: 6, gap: 2 }}>
+          <Txt accessibilityRole="header" numberOfLines={1} style={headingStyle}>Hello, {name}</Txt>
           <Pressable accessibilityRole="button" accessibilityLabel={`Your saved address: ${location}`} onPress={() => router.navigate('/rider/profile')}
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, alignSelf: 'flex-start', maxWidth: '100%', opacity: pressed ? 0.7 : 1 })}>
             <MapPin size={14} color={blue} style={{ flexShrink: 0 }} />
-            <Txt numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, fontSize: 12, lineHeight: 18, color: '#626B7D' }}>{location}</Txt>
+            <Txt numberOfLines={1} style={[subtitleStyle, { flexShrink: 1, minWidth: 0 }]}>{location}</Txt>
             <ChevronRight size={15} color={blue} style={{ flexShrink: 0 }} />
           </Pressable>
-        </View>
+        </View>}
         <View style={{ flexDirection: 'row', gap: 8, paddingTop: 3 }}>
-          <IconButton label="Rider notifications" onPress={() => router.push('/rider/notifications')}><NotificationBell audience="rider" size={22} color={blue} /></IconButton>
+          <IconButton label="Rider notifications" size={actionSize} onPress={() => router.push('/rider/notifications')}><NotificationBell audience="rider" size={22} color={blue} /></IconButton>
           <Pressable ref={trigger} accessibilityRole="button" accessibilityLabel="Your rider profile" accessibilityState={desktop ? { expanded: open } : undefined} onPress={profileAction}
-            style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: palette.line, backgroundColor: pressed || open ? palette.soft : 'white' })}><UserRound size={22} color={blue} /></Pressable>
+            style={({ pressed }) => ({ width: actionSize, height: actionSize, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: palette.line, backgroundColor: pressed || open ? palette.soft : 'white' })}><UserRound size={22} color={blue} /></Pressable>
+        </View>
         </View>
       </View>
     </View>

@@ -361,9 +361,8 @@ export function RiderDashboardDesign({ history = false, orderId }: { history?: b
       {!!command.error && <Txt accessibilityRole="alert" style={{ color: palette.danger }}>{command.error}</Txt>}
       <Button title="Confirm" busy={command.busy} disabled={decision?.action === 'completeTrip' && (!hasCompletionPhoto || completionPhotos.isFetching)} onPress={submit} /><Button title="Cancel" outline disabled={command.busy} onPress={() => setDecision(null)} />
   </View>;
-  return <Screen header={<RiderHeader />} back={false}>
+  return <Screen header={<RiderHeader title={history ? 'History' : 'My deliveries'} subtitle={history ? 'Your past trips.' : 'Your active trips.'} />} back={false}>
     <View style={styles.stack}>
-      <View><Txt style={styles.title}>{history ? 'Your delivery record' : 'My deliveries'}</Txt><Txt style={styles.muted}>{history ? 'Completed trips and assignment outcomes.' : 'Accept a trip, collect the laundry, and take it to its destination.'}</Txt></View>
       <State query={query} />
       {!history && <RiderLocationSharingControl />}
       {!history && query.data && <>
