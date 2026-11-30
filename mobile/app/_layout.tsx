@@ -15,7 +15,7 @@ import { Inter_400Regular } from "@expo-google-fonts/inter/400Regular";
 import { Inter_500Medium } from "@expo-google-fonts/inter/500Medium";
 import { Inter_600SemiBold } from "@expo-google-fonts/inter/600SemiBold";
 import { Inter_700Bold } from "@expo-google-fonts/inter/700Bold";
-import { ActivityIndicator, Platform, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
 import { socketService } from "../src/services/socket.service";
 
 const isNativeBlurSupported = Platform.OS === "web" || Platform.OS === "ios" || (
@@ -31,7 +31,7 @@ const queryClient = new QueryClient();
 export default function RootLayout() {
   const blurTarget = useRef<View | null>(null);
   const segments = useSegments();
-  const { checkAuth, isLoading, user } = useAuthStore();
+  const { checkAuth, isLoading, authError, logout, user } = useAuthStore();
   const draftOwner = user ? `user:${user.id}` : null;
   const [restoredDraftOwner, setRestoredDraftOwner] = useState<string | null | undefined>(undefined);
   const [fontsLoaded, fontError] = useFonts({
@@ -88,6 +88,14 @@ export default function RootLayout() {
         <ActivityIndicator accessibilityLabel="Loading LabaRide" color={rolePalette(interfaceRole(segments)).primary} />
       </View>
     );
+  }
+
+  if (authError) {
+    return <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 24, gap: 16, backgroundColor: "white" }}>
+      <Text accessibilityRole="alert" style={{ fontSize: 16, textAlign: "center" }}>{authError}</Text>
+      <Pressable accessibilityRole="button" onPress={() => { void checkAuth(); }} style={{ padding: 16 }}><Text style={{ color: "#2457AD", fontSize: 16 }}>Try again</Text></Pressable>
+      <Pressable accessibilityRole="button" onPress={() => { void logout().catch(() => {}); }} style={{ padding: 16 }}><Text style={{ color: "#2457AD", fontSize: 16 }}>Sign out</Text></Pressable>
+    </View>;
   }
 
   return (

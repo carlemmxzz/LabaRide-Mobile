@@ -1,6 +1,6 @@
 import { toast } from "./toast-service";
 import { BrandMark } from './BrandMark';
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   useWindowDimensions,
@@ -17,6 +17,7 @@ import { ArrowRight, Bike, CheckCircle2, WashingMachine, Sparkles, Store } from 
 import { type Href, router, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "../store/authStore";
+import { needsProfileOnboarding } from "../navigation/profile-onboarding";
 import {
   Asset,
   Brand,
@@ -28,10 +29,9 @@ import {
   usePalette,
   styles,
 } from "./ui";
-import { api, fail, go, replaceFlow, unavailable, notify, message, type Profile } from "./data";
+import { api, go, replaceFlow, unavailable, notify, message, type Profile } from "./data";
 
-import { AddressFields, FormError } from "./AddressFields";
-import { addressValues, addressError, addressPayload } from "./address";
+import { FormError } from "./AddressFields";
 import PickerField from "./PickerField";
 import { signupError, validBirthdate } from "./form-values";
 import { WelcomeHero } from "./WelcomeHero";
@@ -45,7 +45,11 @@ export function OnboardingScreen({ how = false }: { how?: boolean }) {
 export function SplashDesign() {
   const palette = usePalette();
   const { user } = useAuthStore();
-  const proceed = () =>
+  const proceed = () => {
+    if (needsProfileOnboarding(user)) {
+      replaceFlow("user-details");
+      return;
+    }
     router.replace(
       user
         ? user.isAdmin ? "/admin" : user.isRider ? "/rider" : user.riderApplicationStatus ? "/rider-application" as Href : user.isShopOwner
@@ -53,6 +57,7 @@ export function SplashDesign() {
           : "/(user)/home"
         : "/(onboarding)/welcome",
     );
+  };
   useEffect(() => {
     const timer = setTimeout(proceed, 2000);
     return () => clearTimeout(timer);
@@ -114,6 +119,10 @@ export function LoginDesign({ initialSignup = false, initialRecovery = false }: 
       if (result.user.isAdmin) router.replace("/admin");
       else if (result.user.isRider) router.replace("/rider");
       else if (result.user.riderApplicationStatus) router.replace("/rider-application" as Href);
+      else if (needsProfileOnboarding(result.user)) replaceFlow("user-details", {
+        ...(params.intent === "shop" ? { intent: "shop" } : {}),
+        ...(returnShopId ? { returnShopId } : {}),
+      });
       else if (result.user.isShopOwner) router.replace("/shop/home");
       else if (params.intent === "shop") replaceFlow("register-shop");
       else if (returnShopId) router.replace({ pathname: "/(user)/shops/[id]", params: { id: returnShopId } });
@@ -258,38 +267,49 @@ function SignupForm({ shopSignup, returnShopId }: { shopSignup: boolean; returnS
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
+  const cache = useQueryClient();
   async function submit() {
-    if (busy) return;
+    if (submitting.current) return;
     const validation = signupError({ name, email, password, confirmPassword });
     if (validation) { setError(validation); return; }
     setError(null);
+    submitting.current = true;
     setBusy(true);
     try {
       const result = await api.post<{ user: Profile; token: string }>(
         "/auth/signup",
         { name: name.trim(), email: email.trim(), password, confirmPassword },
       );
+      cache.clear();
       await useAuthStore.getState().setAuth(result.user, result.token);
-      if (shopSignup) replaceFlow("register-shop");
-      else if (returnShopId) router.replace({ pathname: "/(user)/shops/[id]", params: { id: returnShopId } });
-      else router.replace("/(user)/home");
+      replaceFlow("user-details", {
+        ...(shopSignup ? { intent: "shop" } : {}),
+        ...(returnShopId ? { returnShopId } : {}),
+      });
     } catch (error) {
       setError(message(error));
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
   return (
     <View>
+        <Txt style={{ marginBottom: 16 }}>All fields marked * are required.</Txt>
         <Field
-          label="Name"
+          label="Full name *"
+          accessibilityLabel="Full name"
+          accessibilityHint="Required"
           placeholder="Enter full name"
           value={name}
           onChangeText={setName}
           autoComplete="name"
         />
         <Field
-          label="Email"
+          label="Email *"
+          accessibilityLabel="Email"
+          accessibilityHint="Required"
           placeholder="Enter email"
           value={email}
           onChangeText={setEmail}
@@ -297,7 +317,9 @@ function SignupForm({ shopSignup, returnShopId }: { shopSignup: boolean; returnS
           keyboardType="email-address"
         />
         <Field
-          label="Password"
+          label="Password *"
+          accessibilityLabel="Password"
+          accessibilityHint="Required"
           placeholder="Enter password"
           value={password}
           onChangeText={setPassword}
@@ -305,7 +327,9 @@ function SignupForm({ shopSignup, returnShopId }: { shopSignup: boolean; returnS
           autoComplete="new-password"
         />
         <Field
-          label="Confirm Password"
+          label="Confirm Password *"
+          accessibilityLabel="Confirm Password"
+          accessibilityHint="Required"
           placeholder="Re-enter password"
           value={confirmPassword}
           onChangeText={setConfirmPassword}
@@ -324,88 +348,76 @@ function SignupForm({ shopSignup, returnShopId }: { shopSignup: boolean; returnS
   );
 }
 export function UserDetailsDesign() {
-  const [values, setValues] = useState<Record<string, string>>({
-    phone: "",
-    birthdate: "",
-    gender: "",
-    ...addressValues(),
-  });
+  const user = useAuthStore(state => state.user);
+  const params = useLocalSearchParams<{ intent?: string; returnShopId?: string }>();
+  const palette = usePalette();
+  const [name, setName] = useState(user?.name || "");
+  const [phone, setPhone] = useState(user?.phone || "");
+  const [birthdate, setBirthdate] = useState(user?.birthdate?.slice(0, 10) || "");
+  const [gender, setGender] = useState(user?.gender || "");
   const [error, setError] = useState<string | null>(null);
-  const [createShop, setCreateShop] = useState(false);
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
   const cache = useQueryClient();
   async function submit() {
-    if (busy) return;
-    const validation = !values.phone?.trim() || !values.birthdate || !values.gender ? "Please fill in your contact number, birthdate, and gender." :
-      !validBirthdate(values.birthdate) ? "Choose a valid birthdate that is not in the future." : addressError(values);
-    if (validation) { setError(validation); return; }
+    if (submitting.current) return;
+    const session = useAuthStore.getState();
+    if (!session.user || !session.token) {
+      router.replace("/(auth)/login");
+      return;
+    }
+    if (name.trim().length < 2) { setError("Enter your full name (at least 2 characters)."); return; }
+    if (!/^\+?[0-9][0-9\s()-]{8,19}$/.test(phone.trim())) {
+      setError("Enter a valid phone number.");
+      return;
+    }
+    if (gender !== "Male" && gender !== "Female") { setError("Select your sex assigned at birth."); return; }
+    if (!validBirthdate(birthdate)) { setError("Choose a valid birthdate that is not in the future."); return; }
     setError(null);
+    submitting.current = true;
     setBusy(true);
     try {
-      const user = await api.put<Profile>(
-        `/users/${useAuthStore.getState().user!.id}`,
-        { phone: values.phone, birthdate: values.birthdate, gender: values.gender, ...addressPayload(values) },
+      const profile = await api.put<Profile>(
+        `/users/${session.user.id}`,
+        { name: name.trim(), phone: phone.trim(), birthdate, gender },
       );
-      await useAuthStore
-        .getState()
-        .setAuth(user, useAuthStore.getState().token!);
-      await cache.invalidateQueries({ queryKey: ["user"] });
-      replaceFlow(createShop ? "register-shop" : "registration-complete");
+      await session.setAuth(profile, session.token);
+      cache.setQueryData(["user", profile.id], profile);
+      if (params.intent === "shop") replaceFlow("register-shop");
+      else if (/^\d+$/.test(params.returnShopId || "")) {
+        router.replace({ pathname: "/(user)/shops/[id]", params: { id: params.returnShopId! } });
+      } else router.replace(profile.isShopOwner ? "/shop/home" : "/(user)/home");
     } catch (error) {
       setError(message(error));
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
-  const field = (key: string, label: string, placeholder: string) => (
-    <Field
-      key={key}
-      label={label}
-      placeholder={placeholder}
-      value={values[key]}
-      onChangeText={(v) => setValues({ ...values, [key]: v })}
-      keyboardType={key === "phone" ? "phone-pad" : "default"}
-    />
-  );
   return (
-    <Screen>
-      <View style={{ padding: 8, paddingTop: 24 }}>
+    <Screen back={false} maxWidth={640}>
+      <View style={{ paddingVertical: 24, gap: 24 }}>
         <Brand compact />
-        <Txt style={[styles.title, { fontSize: 30, marginVertical: 24 }]}>
-          Set up your details
-        </Txt>
-        <Txt style={[styles.heading, { marginBottom: 16 }]}>
-          Personal Information
-        </Txt>
-        {field("phone", "Contact Number", "+63 9XX XXX XXXX")}
-        <PickerField label="Birthdate *" mode="date" value={values.birthdate} maximumDate={new Date()}
-          onChange={birthdate => setValues(current => ({ ...current, birthdate }))} />
-        <Txt style={styles.muted}>Gender</Txt>
-        <View style={[styles.row, { flexWrap: "wrap", marginBottom: 24 }]}>
-          {["Male", "Female", "Other"].map((g) => (
-            <Choice
-              key={g}
-              label={g}
-              selected={values.gender === g}
-              onPress={() => setValues({ ...values, gender: g })}
-            />
-          ))}
+        <View style={{ gap: 8 }}>
+          <Txt accessibilityRole="header" style={[styles.title, { fontSize: 30 }]}>Complete your profile</Txt>
+          <Txt style={{ color: palette.muted, fontSize: 16, lineHeight: 24 }}>Just a few basic details to get started.</Txt>
         </View>
-        <Txt style={[styles.heading, { marginBottom: 16 }]}>Address</Txt>
-        <AddressFields values={values} setValues={setValues} />
-        <Choice
-          square
-          label="Want to create a laundry shop?"
-          selected={createShop}
-          onPress={() => setCreateShop(!createShop)}
-        />
-        <FormError error={error} />
-        <Button
-          title={createShop ? "Next: Shop Setup" : "Complete Registration"}
-          busy={busy}
-          onPress={submit}
-          style={{ marginTop: 24 }}
-        />
+        <View style={{ backgroundColor: palette.white, borderWidth: 1, borderColor: palette.line, borderRadius: 20, padding: 20 }}>
+          <Txt style={{ color: palette.muted, marginBottom: 16 }}>All fields marked * are required.</Txt>
+          <Field label="Full name *" accessibilityLabel="Full name" accessibilityHint="Required" placeholder="Enter full name" value={name} onChangeText={setName} autoComplete="name" editable={!busy} />
+          <Field label="Email *" accessibilityLabel="Email" accessibilityHint="Required" value={user?.email || ""} keyboardType="email-address" autoCapitalize="none" autoComplete="email" editable={false} />
+          <Field label="Phone number *" accessibilityLabel="Phone number" accessibilityHint="Required" placeholder="e.g. 09123456789" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" editable={!busy} />
+          <PickerField label="Birthdate *" mode="date" value={birthdate} maximumDate={new Date()}
+            onChange={value => { if (!submitting.current) setBirthdate(value); }} />
+          <Txt style={{ fontWeight: "500", marginBottom: 8 }}>Sex assigned at birth *</Txt>
+          <View accessibilityRole="radiogroup" accessibilityLabel="Sex assigned at birth, required" style={{ gap: 4, marginBottom: 16 }}>
+            {["Male", "Female"].map(value => (
+              <Choice key={value} label={value} selected={gender === value} onPress={() => { if (!submitting.current) setGender(value); }} />
+            ))}
+          </View>
+          <FormError error={error} />
+          <Button title="Continue" busy={busy} onPress={submit} style={{ marginTop: 8 }} />
+        </View>
       </View>
     </Screen>
   );

@@ -120,10 +120,13 @@ test("guest Browse shops opens the public shop directory directly", () => {
   const panelAccess = fs.readFileSync(path.resolve(__dirname, "../src/navigation/PanelAccess.tsx"), "utf8");
   const ui = fs.readFileSync(path.resolve(__dirname, "../src/design/ui.tsx"), "utf8");
   assert.match(welcomeHero, /title="Browse shops"[^\n]*router\.replace\("\/\(user\)\/shops"\)/);
-  assert.match(panelAccess, /<Stack\.Screen name="\(user\)\/shops"\s*\/>/);
-  assert.match(panelAccess, /<Stack\.Screen name="\(user\)\/shops\/\[id\]"\s*\/>/);
+  assert.match(panelAccess, /<Stack\.Protected guard=\{!isAdmin && !isRider && !application\}>\s*<Stack\.Screen name="\(user\)"\s*\/>/);
+  // The root stack registers the group; the nested user navigator owns its pages.
+  assert.doesNotMatch(panelAccess, /<Stack\.Screen name="\(user\)\//);
   assert.match(ui, /user \? "\/\(user\)\/home" : "\/\(onboarding\)\/welcome"/);
   assert.equal(getPathFromState(getStateFromPath("/(user)/shops", config), config), "/shops");
+  assert.deepEqual(focusedRoutes(getStateFromPath("/(user)/shops", config)), ["(user)", "shops/index"]);
+  assert.deepEqual(focusedRoutes(getStateFromPath("/(user)/shops/101", config)), ["(user)", "shops/[id]"]);
 });
 
 test("shop service cards use balanced desktop and phone grid widths", () => {

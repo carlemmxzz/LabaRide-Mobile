@@ -6,11 +6,16 @@ import { shopPhotoUri } from "./ShopPhoto";
 import { address } from "./data";
 import { shopAvailability } from "./shop-hours";
 import "./laundry-map.css";
+import DiscoveryMap from "./DiscoveryMap";
 
 const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN || "";
 const emptyShops: NonNullable<MapProps["shops"]> = [];
 
-export default function LaundryMap({
+export default function LaundryMap(props: MapProps) {
+  return props.discovery ? <DiscoveryMap {...props} /> : <LegacyLaundryMap {...props} />;
+}
+
+function LegacyLaundryMap({
   shops = emptyShops,
   latitude = 13.6217,
   longitude = 123.1948,

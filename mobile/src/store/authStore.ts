@@ -25,6 +25,9 @@ interface User {
   id: number;
   name: string;
   email: string;
+  phone?: string | null;
+  birthdate?: string | null;
+  gender?: string | null;
   isShopOwner: boolean;
   isAdmin?: boolean;
   isRider?: boolean;
@@ -37,6 +40,7 @@ interface AuthState {
   user: User | null;
   token: string | null;
   isLoading: boolean;
+  authError: string | null;
   setAuth: (user: User, token: string) => Promise<void>;
   logout: () => Promise<void>;
   checkAuth: () => Promise<void>;
@@ -46,11 +50,12 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   user: null,
   token: null,
   isLoading: true,
+  authError: null,
 
   setAuth: async (user, token) => {
     await storage.set("auth_token", token);
     await storage.set("auth_user", JSON.stringify(user));
-    set({ user, token });
+    set({ user, token, authError: null });
   },
 
 
@@ -67,21 +72,32 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       ]);
       throw error;
     }
-    set({ user: null, token: null });
+    set({ user: null, token: null, authError: null });
   },
 
   checkAuth: async () => {
+    set({ isLoading: true, authError: null });
+    let restoringToken: string | null = null;
     try {
       const token = await storage.get("auth_token");
       const userStr = await storage.get("auth_user");
 
       if (token && userStr) {
-        set({ token, user: JSON.parse(userStr), isLoading: false });
+        restoringToken = token;
+        // Refresh saved sessions from the server before granting page access.
+        // Older cached sessions may not include the onboarding fields at all.
+        set({ token, user: null });
+        const { default: client } = await import("../api/client");
+        const response = await client.post<unknown, { data: { user: User; token: string } }>("/auth/verify-token", {});
+        if (get().token !== token) return;
+        await get().setAuth(response.data.user, response.data.token);
       } else {
-        set({ isLoading: false });
+        set({ user: null, token: null });
       }
-    } catch (error) {
-      console.error("Error restoring auth state", error);
+    } catch {
+      if (restoringToken && get().token !== restoringToken) return;
+      set({ user: null, authError: "We couldn't check your account. Please try again." });
+    } finally {
       set({ isLoading: false });
     }
   },

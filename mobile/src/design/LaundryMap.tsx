@@ -11,6 +11,8 @@ export interface MapProps {
   selectedShopId?: number;
   focusShop?: { id: number };
   syncSelection?: boolean;
+  onClusterSelect?: (shops: Shop[]) => void;
+  discovery?: boolean;
   onPin?: (coordinate: { latitude: number; longitude: number }) => void;
   pinEditing?: { point: { latitude: number; longitude: number } | null; enabled: boolean; recenterKey: number };
   showExpand?: boolean;
