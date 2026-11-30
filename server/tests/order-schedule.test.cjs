@@ -75,3 +75,37 @@ test('drop-off ignores old return schedules and stale pickup requests', () => {
  assert.equal(parsed.scheduledTime,null);
  assert.equal(parsed.requestedPickupAt,null);
 });
+
+test('self-service receipt and processing can be recorded together only for an accepted order', async () => {
+  const order = { id: 1, userId: 1, shopId: 2, status: 'Accepted', serviceName: 'Full Service', shop: { userId: 2, approvalStatus: 'Approved' } };
+  const notifications = [];
+  database.$transaction = callback => callback(database);
+  database.shopService = { findMany: async () => [] };
+  database.notification = { createMany: async ({ data }) => notifications.push(...data) };
+  database.transaction = {
+    findUnique: async () => ({ ...order }),
+    updateMany: async ({ where, data }) => {
+      if (where.status !== order.status) return { count: 0 };
+      Object.assign(order, data);
+      return { count: 1 };
+    },
+    findUniqueOrThrow: async () => order,
+  };
+  async function update(status, extra) {
+    const req = { params: { id: '1' }, body: { status, ...extra }, user: { userId: 2 }, app: { get: () => undefined } };
+    const res = { status(code) { this.code = code; return this; }, json() { return this; } };
+    await TransactionController.updateStatus(req, res, error => { throw error; });
+    return res.code;
+  }
+  assert.equal(await update('Processing'), 409);
+  assert.equal(await update('Processing', { receiveAndStart: true }), 200);
+  assert.ok(order.receivedAt instanceof Date);
+  assert.equal(+order.receivedAt, +order.processingStartedAt);
+  assert.equal(order.washingStartedAt, undefined);
+  assert.equal(notifications.length, 2);
+  assert.match(notifications[0].message, /received your laundry and started/);
+  assert.equal(await update('Processing', { receiveAndStart: true }), 409);
+  assert.equal(notifications.length, 2);
+  assert.equal(await update('Ready'), 200);
+  assert.equal(await update('Completed'), 200);
+});

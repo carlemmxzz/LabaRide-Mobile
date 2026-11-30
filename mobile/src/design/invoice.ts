@@ -1,5 +1,5 @@
 export type Invoice = {
-  number: string; orderId: number; createdAt: string; updatedAt: string; status: string; currency: string;
+  number: string; orderId: number; orderReference?: string; createdAt: string; updatedAt: string; status: string; currency: string;
   customer: { name: string }; shop: { name: string; address: string; phone: string };
   serviceName: string; kilos: string; items: { itemName: string; quantity: number }[];
   subtotal: string; deliveryFee: string; discount: string; total: string; paymentMethod: string;
@@ -8,7 +8,7 @@ export const invoiceMoney = (value: string) => `PHP ${Number(value).toLocaleStri
 export const invoiceDate = (value: string) => new Date(value).toLocaleString('en-PH', { timeZone: 'Asia/Manila', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' (PHT)';
 export function invoiceText(invoice: Invoice) {
   return [
-    'LabaRide · Invoice', invoice.number, `Order #${invoice.orderId}`, `Order date: ${invoiceDate(invoice.createdAt)}`,
+    'LabaRide · Invoice', invoice.number, `Order ${invoice.orderReference || `#${invoice.orderId}`}`, `Order date: ${invoiceDate(invoice.createdAt)}`,
     `Status: ${invoice.status.replace(/([a-z])([A-Z])/g, '$1 $2')}`, `Shop: ${invoice.shop.name}`, invoice.shop.address, invoice.shop.phone,
     `Customer: ${invoice.customer.name}`, `Service: ${invoice.serviceName} · ${invoice.kilos} kg`,
     ...invoice.items.map(item => `${item.itemName} × ${item.quantity}`),

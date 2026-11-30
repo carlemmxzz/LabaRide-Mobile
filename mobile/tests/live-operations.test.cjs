@@ -10,13 +10,25 @@ function load(name) {
   }).outputText)(compiled, compiled.exports, dependency => load(dependency.replace('./', '')));
   return compiled.exports;
 }
-const { operationStage, operationOrders, pastReadyEstimate, operationTime } = load('live-operations');
+const { operationMove, operationStage, operationOrders, pastReadyEstimate, operationTime } = load('live-operations');
 const order = { id: 42, status: 'Pending', userName: 'Maria Santos', serviceName: 'Full Service', createdAt: '2026-10-30T01:00:00Z' };
+
+test('board moves map to the next shop milestone across both workflows', () => {
+  for (const [workflowStatus, action, target] of [
+    ['AtPartner', 'receive', 'queue'], ['LaundryReceived', 'startProcessing', 'processing'], ['Drying', 'ready', 'ready'],
+  ]) assert.deepEqual(operationMove({ ...order, workflowStatus }), { action, target, title: operationMove({ ...order, workflowStatus }).title });
+  for (const workflowStatus of ['BookingPending', 'PickupEnRoute', 'ReadyForDelivery', 'DeliveryAccepted', 'Delivered', 'ReadyForCollection']) {
+    assert.equal(operationMove({ ...order, workflowStatus }), undefined);
+  }
+  assert.equal(operationMove({ ...order, status: 'Accepted' }).status, 'Queued');
+  assert.equal(operationMove({ ...order, status: 'Queued' }).target, 'processing');
+  assert.equal(operationMove({ ...order, status: 'Processing' }).target, 'ready');
+});
 
 test('every detailed workflow step enters the appropriate row, overriding stale legacy status', () => {
   const stages = {
     awaiting: ['BookingPending', 'PickupQueued', 'PickupAssigned', 'PickupAccepted', 'PickupEnRoute', 'LaundryPickedUp', 'AtPartner'],
-    queue: ['LaundryReceived'], processing: ['Washing', 'Drying', 'Folding'],
+    queue: ['LaundryReceived'], processing: ['Processing', 'Washing', 'Drying', 'Folding'],
     ready: ['ReadyForCollection', 'ReadyForDelivery', 'DeliveryAssigned', 'DeliveryAccepted'],
     returning: ['CleanLaundryCollected', 'OutForDelivery', 'Delivered'],
   };

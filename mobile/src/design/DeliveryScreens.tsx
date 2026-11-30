@@ -34,28 +34,23 @@ import { timeInputValue } from './form-values';
 import { DeclineOrderModal } from './DeclineOrderModal';
 import { returnDeliveryUpdate } from './return-delivery';
 import { AssignedRiderCard, type AssignedRider } from './AssignedRiderCard';
+import { shopOrderAction, shopOrderStatus } from './shop-orders';
+import { processingIsActive } from './processing-timer';
 
 type Handoff = { kind: 'pickup' | 'collection' | 'delivery'; arrived: boolean; released: boolean };
 
-type Job = AssignedRider & { earnings?: number | null; id: number; transactionId: number; stage: string; status: string; expiresAt: string; createdAt: string; updatedAt: string; order: { handoff?: Handoff; id: number; status: string; serviceName: string; kiloAmount: string; scheduledDate: string | null; scheduledTime: string | null; requestedPickupAt?: string | null; totalAmount?: string; paymentMethod?: string; customer: { name?: string; phone?: string; address: string; latitude?: number; longitude?: number; instructions?: string; notes?: string; accessCode?: string }; shop: { name: string; address: string; phone?: string; latitude?: number; longitude?: number } } };
-type Rider = { userId: number; active: boolean; online: boolean; applicationStatus?: string; reviewReason?: string; canEnable?: boolean; approvalMissing?: string[]; workload: number; user: { name: string; email: string; phone?: string } };
+type Job = AssignedRider & { earnings?: number | null; id: number; transactionId: number; stage: string; status: string; expiresAt: string; createdAt: string; updatedAt: string; order: { handoff?: Handoff; id: number; orderReference?: string; status: string; serviceName: string; kiloAmount: string; scheduledDate: string | null; scheduledTime: string | null; requestedPickupAt?: string | null; totalAmount?: string; paymentMethod?: string; customer: { name?: string; phone?: string; address: string; latitude?: number; longitude?: number; instructions?: string; notes?: string; accessCode?: string }; shop: { name: string; address: string; phone?: string; latitude?: number; longitude?: number } } };
+type Rider = { userId: number; riderReference?: string; active: boolean; online: boolean; applicationStatus?: string; reviewReason?: string; canEnable?: boolean; approvalMissing?: string[]; workload: number; user: { name: string; email: string; phone?: string } };
 type RiderOptions = { stage: 'Pickup' | 'Delivery'; workflowVersion: number; origin: { source: 'customer' | 'shop'; name: string; address: string; coordinatesAvailable: boolean }; riders: { userId: number; name: string; workload: number; distance: number | null }[] };
 type Event = { id: number; action: string; toStatus: string; detail?: string; createdAt: string; actor: { name: string } };
-type DeliveryOrder = TurnaroundOrder & { collectionMethod?: 'Dropoff' | 'ShopPickup'; collectionAddress?: AddressData | null; id: number; workflowStatus: string; workflowVersion: number; weightEvidence?: WeightEvidence[]; handoff?: Handoff; serviceName: string; kiloAmount: string; userName: string; userPhone?: string; scheduledDate: string | null; scheduledTime: string | null; createdAt: string; completedAt?: string | null; notes?: string; totalAmount: string; pickupCode?: string; collectionCode?: string; deliveryCode?: string; assignments: Job[]; events: Event[]; shop: { shopName: string }; address_line_1?: string; city?: string };
+type DeliveryOrder = TurnaroundOrder & { collectionMethod?: 'Dropoff' | 'ShopPickup'; collectionAddress?: AddressData | null; id: number; orderReference?: string; workflowStatus: string; workflowVersion: number; weightEvidence?: WeightEvidence[]; handoff?: Handoff; serviceName: string; kiloAmount: string; userName: string; userPhone?: string; scheduledDate: string | null; scheduledTime: string | null; createdAt: string; completedAt?: string | null; notes?: string; totalAmount: string; pickupCode?: string; collectionCode?: string; deliveryCode?: string; assignments: Job[]; events: Event[]; shop: { shopName: string }; address_line_1?: string; city?: string };
 const label = (value: string) => value.replace(/([a-z])([A-Z])/g, '$1 $2');
 const scheduledAt = (order: { scheduledDate: string | null; scheduledTime: string | null; requestedPickupAt?: string | null }) => order.requestedPickupAt ? new Date(order.requestedPickupAt) : order.scheduledDate && order.scheduledTime ? new Date(order.scheduledDate.slice(0, 10) + 'T' + order.scheduledTime.slice(11, 19) + 'Z') : new Date(NaN);
 const scheduleLabel = (order: { scheduledDate: string | null; scheduledTime: string | null; requestedPickupAt?: string | null }) => !Number.isFinite(scheduledAt(order).getTime()) ? 'Not scheduled' : scheduledAt(order).toLocaleString([], { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const stamp = (value: string) => new Date(value).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const stepStamp = (value: string) => new Date(value).toLocaleString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' (PHT)';
-const partnerActions: Record<string, { action: string; title: string }> = {
-  BookingPending: { action: 'confirmBooking', title: 'Accept order' },
-  AtPartner: { action: 'receive', title: 'Confirm laundry received' },
-  LaundryReceived: { action: 'wash', title: 'Start washing' },
-  Washing: { action: 'dry', title: 'Start drying' },
-  Drying: { action: 'fold', title: 'Start folding' },
-  Folding: { action: 'ready', title: 'Mark laundry ready' },
-  ReadyForCollection: { action: 'completeCollection', title: 'Confirm customer collected laundry' },
-};
+const assignableStages = ['PickupQueued', 'PickupAssigned', 'PickupAccepted', 'PickupEnRoute', 'LaundryPickedUp',
+  'ReadyForDelivery', 'DeliveryAssigned', 'DeliveryAccepted', 'CleanLaundryCollected', 'OutForDelivery'];
 
 function State({ query }: { query: { isLoading: boolean; error: unknown; refetch: () => unknown } }) {
   return query.isLoading ? <ActivityIndicator accessibilityLabel="Loading deliveries" /> : query.error ? <Empty title="Unable to load deliveries" message={message(query.error)} action="Retry" onPress={() => query.refetch()} /> : null;
@@ -100,7 +95,9 @@ export function DeliveryOrderDesign({ id, partner = false }: { id: number; partn
 
   const palette = usePalette();
   const order = query.data;
-  const next = order && (partner ? partnerActions[order.workflowStatus] : !user?.isAdmin && order.workflowStatus === 'Delivered' ? { action: 'confirmReceipt', title: 'Confirm receipt' } : undefined);
+  const next = order && (partner ? shopOrderAction(order) : !user?.isAdmin && order.workflowStatus === 'Delivered' ? { action: 'confirmReceipt', title: 'Confirm receipt' } : undefined);
+  const nextAction = next?.action;
+  const processing = !!order && processingIsActive(order);
   const [estimateDate, setEstimateDate] = useState('');
   const [estimateTime, setEstimateTime] = useState('');
   const [selectedStep, setSelectedStep] = useState<number | null>(null);
@@ -140,14 +137,15 @@ export function DeliveryOrderDesign({ id, partner = false }: { id: number; partn
       if (order.estimatedReadyAt && !explanation) { command.setError('Explain the revised ready estimate in the notes.'); return; }
       estimatedReadyAt = new Date(timestamp).toISOString();
     }
-    if (!await confirmAction('Update order', name === 'releaseHandoff' ? 'Confirm only after the laundry has physically changed hands. Continue?' : name === 'cancel' ? 'Cancel this booking and notify everyone?' : 'Confirm this update and notify everyone involved?')) return;
+    const shopMilestone = partner && (name === next?.action || name === 'receiveAndStart');
+    if (!shopMilestone && !await confirmAction('Update order', name === 'cancel' ? 'Cancel this booking and notify everyone?' : 'Confirm this update and notify everyone involved?')) return;
     if (await command.send(`/delivery/orders/${id}/action`, { action: name, expectedVersion: order.workflowVersion, note: explanation || undefined, estimatedReadyAt })) { setNote(''); setIssueNote(''); }
   }
-  return <Screen title={`Order #${id}`} brandedHeader={!!user?.isAdmin}>
+  return <Screen title={`Order ${order?.orderReference || `#${id}`}`} brandedHeader={!!user?.isAdmin}>
     <State query={query} />
     {order && <View style={{ gap: 12 }}>
       <Card style={{ padding: 16 }}>
-        <View style={styles.between}><View style={[styles.row, { flexShrink: 1 }]}><Package size={22} color={palette.primary} /><Txt style={styles.heading}>{order.serviceName}</Txt></View><Badge value={order.workflowStatus === 'AtPartner' ? order.collectionMethod === 'Dropoff' ? 'Awaiting customer drop-off' : 'Awaiting shop receipt' : order.workflowStatus} /></View>
+        <View style={styles.between}><View style={[styles.row, { flexShrink: 1 }]}><Package size={22} color={palette.primary} /><Txt style={styles.heading}>{order.serviceName}</Txt></View><Badge value={order.workflowStatus === 'AtPartner' ? order.collectionMethod === 'Dropoff' ? 'Awaiting customer drop-off' : 'Awaiting shop receipt' : processing ? 'Processing' : order.workflowStatus} /></View>
         <View style={styles.between}><View><Txt style={{ fontWeight: '600' }}>{order.userName}</Txt><Txt style={{ color: palette.muted, fontSize: 12 }}>{order.kiloAmount} kg · {order.shop.shopName}</Txt></View><Txt style={{ fontSize: 24, fontWeight: '700', color: palette.primary }}>{money(order.totalAmount)}</Txt></View>
       </Card>
       <Txt style={styles.muted}>{order.collectionMethod === 'ShopPickup' ? 'Dirty laundry: rider pickup' : 'Dirty laundry: customer drop-off'}{' | '}{order.deliveryType === 'Deliver' ? 'Clean laundry: rider delivery' : 'Clean laundry: customer collection'}</Txt>
@@ -166,12 +164,12 @@ export function DeliveryOrderDesign({ id, partner = false }: { id: number; partn
             <Txt>{order.collectionMethod === 'ShopPickup' ? 'Rider collects the laundry from the customer.' : 'Customer drop-off selected. The customer brings the dirty laundry to the shop; no pickup rider is requested.'}</Txt>
             {!!order.requestedPickupAt && <Txt style={styles.muted}>Requested pickup: {stepStamp(order.confirmedPickupAt || order.requestedPickupAt)}</Txt>}
             {!!order.receivedAt && <Txt style={styles.muted}>Received: {stepStamp(order.receivedAt)}</Txt>}
-            {order.workflowStatus === 'LaundryReceived' && <Txt style={styles.muted}>Laundry is in the queue. Start washing when it is ready to be processed.</Txt>}
-            {order.workflowStatus === 'AtPartner' && order.collectionMethod === 'Dropoff' && <Txt style={styles.muted}>Confirm receipt after the laundry physically arrives at the shop.</Txt>}
+            {order.workflowStatus === 'LaundryReceived' && <Txt style={styles.muted}>The laundry is waiting in the shop’s queue.</Txt>}
+            {partner && order.workflowStatus === 'AtPartner' && <Txt style={styles.muted}>Confirm receipt when the laundry is in your shop. If you are starting it now, record both steps together.</Txt>}
           </>}
           {viewedStep === 2 && <>
-            <ProcessingTimer order={order} />
             {!!order.processingStartedAt && <Txt style={styles.muted}>Processing started: {stepStamp(order.processingStartedAt)}</Txt>}
+            {partner && currentView && processing && <Txt style={styles.muted}>Mark the laundry ready once it is packed and ready for handover.</Txt>}
           </>}
           {(viewedStep === 1 || viewedStep === 2) && !!order.estimatedReadyAt && <View style={{ gap: 4 }}>
             <Txt style={{ fontWeight: '600' }}>Estimated ready: {stepStamp(order.estimatedReadyAt)}</Txt>
@@ -186,23 +184,12 @@ export function DeliveryOrderDesign({ id, partner = false }: { id: number; partn
             <Txt style={{ fontWeight: '600', color: palette.primary }}>Clean laundry received by the customer.</Txt>
             {!!order.completedAt && <Txt style={styles.muted}>Completed: {stepStamp(order.completedAt)}</Txt>}
           </>}
-          {currentView && !user?.isAdmin && !partner && order.workflowStatus === 'PickupEnRoute' && !!order.pickupCode && <View accessibilityLabel="Pickup handoff code" style={{ padding: 16, borderRadius: 14, backgroundColor: palette.soft, gap: 4 }}>
-            <Txt style={{ fontSize: 12, fontWeight: '600', color: palette.primary }}>Show this code to the rider at pickup</Txt>
-            <Txt selectable style={{ fontSize: 28, lineHeight: 36, fontWeight: '700', letterSpacing: 4, color: palette.ink }}>{order.pickupCode}</Txt>
-          </View>}
-          {currentView && partner && order.workflowStatus === 'DeliveryAccepted' && !!order.collectionCode && <View accessibilityLabel="Shop collection handoff code" style={{ padding: 16, borderRadius: 14, backgroundColor: palette.soft, gap: 4 }}>
-            <Txt style={{ fontSize: 12, fontWeight: '600', color: palette.primary }}>Give this code to the rider collecting clean laundry</Txt>
-            <Txt selectable style={{ fontSize: 28, lineHeight: 36, fontWeight: '700', letterSpacing: 4, color: palette.ink }}>{order.collectionCode}</Txt>
-          </View>}
-          {currentView && !user?.isAdmin && !partner && order.workflowStatus === 'OutForDelivery' && !!order.deliveryCode && <View accessibilityLabel="Delivery receipt code" style={{ padding: 16, borderRadius: 14, backgroundColor: palette.soft, gap: 4 }}>
-            <Txt style={{ fontSize: 12, fontWeight: '600', color: palette.primary }}>Give this code to the rider when your laundry arrives</Txt>
-            <Txt selectable style={{ fontSize: 28, lineHeight: 36, fontWeight: '700', letterSpacing: 4, color: palette.ink }}>{order.deliveryCode}</Txt>
-          </View>}
           {currentView && !closed && <>
-            {next && <View style={{ flexDirection: 'row', gap: 10 }}>
+            {nextAction && <View style={{ flexDirection: 'row', gap: 10 }}>
               {partner && order.workflowStatus === 'BookingPending' && <Button title="Decline" outline color={palette.danger} disabled={command.busy} onPress={() => setDeclining(true)} style={{ flex: 1 }} />}
-              <Button title={next.title} busy={command.busy} onPress={() => action(next.action)} style={{ flex: 1 }} />
+              <Button title={next.title} busy={command.busy} onPress={() => action(nextAction)} style={{ flex: 1 }} />
             </View>}
+            {partner && order.workflowStatus === 'AtPartner' && <Button title="Receive and start processing" outline disabled={command.busy} onPress={() => action('receiveAndStart')} />}
             {(partner || next) && order.workflowStatus !== 'BookingPending' && <OrderDisclosure title="Add a note">
               <Field label="Notes / issue details" value={note} onChangeText={value => { setNote(value); command.setError(''); }} placeholder="Optional note for the next update" editable={!command.busy} multiline maxLength={1000} />
             </OrderDisclosure>}
@@ -211,7 +198,10 @@ export function DeliveryOrderDesign({ id, partner = false }: { id: number; partn
         </>}
         {!currentView && <Button title={closed ? 'View final recorded step' : 'Back to current step'} compact outline onPress={() => setSelectedStep(null)} />}
       </Card>
-      {partner && ['LaundryReceived', 'Washing', 'Drying', 'Folding'].includes(order.workflowStatus) && <View style={{ display: currentView ? 'flex' : 'none' }}><OrderBentoGrid>
+      {partner && currentView && processing && (order.washingMinutes || order.dryingMinutes) ? <OrderDisclosure title="Optional wash and dry timers">
+        <ProcessingTimer order={order} actions={{ busy: command.busy, onStart: phase => { void command.send(`/transactions/${id}/timer`, { phase }); } }} />
+      </OrderDisclosure> : null}
+      {partner && (order.workflowStatus === 'LaundryReceived' || processing) && <View style={{ display: currentView ? 'flex' : 'none' }}><OrderBentoGrid>
         <OrderBentoCard title="Ready time estimate" subtitle={order.estimatedReadyAt ? stepStamp(order.estimatedReadyAt) : 'No ready time shared yet'} kind="history" expandable actionLabel="Edit ready time">
           <PickerField label="Ready date" mode="date" value={estimateDate} onChange={setEstimateDate} />
           <PickerField label="Ready time" mode="time" value={estimateTime} onChange={setEstimateTime} />
@@ -249,7 +239,7 @@ export function DeliveryOrderDesign({ id, partner = false }: { id: number; partn
       <OrderBentoCard title="Laundry handover photos" subtitle="Photos from the assigned rider" expandable actionLabel="View photos"><HandoverPhotos orderId={id} /></OrderBentoCard>
       <OrderBentoCard title="Order history" subtitle={`${order.events.length} recorded updates · Latest first`} kind="history" expandable actionLabel="View history">
         {order.events.length ? <OrderActivity count={3} total={order.events.length}>{[...order.events].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).map(event => <View key={event.id} style={{ borderLeftWidth: 2, borderLeftColor: palette.soft, paddingLeft: 12, gap: 3 }}>
-          <Txt style={{ fontSize: 13, fontWeight: '600' }}>{label(event.toStatus)}</Txt>{!!event.detail && <Txt style={{ fontSize: 13, color: palette.muted }}>{event.detail}</Txt>}<Txt style={{ color: palette.muted, fontSize: 11 }}>{event.actor.name} · {stepStamp(event.createdAt)}</Txt>
+          <Txt style={{ fontSize: 13, fontWeight: '600' }}>{event.action === 'receiveAndStart' ? 'Laundry received and processing' : label(event.toStatus)}</Txt>{!!event.detail && <Txt style={{ fontSize: 13, color: palette.muted }}>{event.detail}</Txt>}<Txt style={{ color: palette.muted, fontSize: 11 }}>{event.actor.name} · {stepStamp(event.createdAt)}</Txt>
         </View>)}</OrderActivity> : <Txt style={styles.muted}>No updates recorded yet.</Txt>}
       </OrderBentoCard>
       {!closed && (partner || user?.isAdmin || order.workflowStatus === 'BookingPending') && <OrderBentoCard title="Cancellation & issues" subtitle="Report a problem or manage this booking" kind="issues" expandable>
@@ -365,7 +355,7 @@ export function RiderDashboardDesign({ history = false, orderId }: { history?: b
     setSelectedId(null); setDecision(null);
   }
   const confirmation = <View testID="rider-action-confirmation" style={{ gap: 12 }}>
-      <Txt style={styles.heading}>{decision?.title}</Txt><Txt style={styles.muted}>Order #{decision?.job.transactionId}</Txt>
+      <Txt style={styles.heading}>{decision?.title}</Txt><Txt style={styles.muted}>Order {decision?.job.order.orderReference || `#${decision?.job.transactionId}` }</Txt>
       {(decision?.action === 'decline' || decision?.action === 'issue' || decision?.action === 'failedPickup') && <Field label="Reason (required)" value={note} onChangeText={setNote} multiline maxLength={1000} />}
       <Txt style={styles.muted}>{decision?.action === 'completeTrip' ? decision.job.stage === 'Pickup' ? 'Confirm only after handing the laundry to the shop. The shop will separately confirm receipt.' : 'Confirm only after handing the laundry to the customer. The customer will separately confirm receipt.' : 'Confirm this update. Everyone involved will be notified.'}</Txt>
       {!!command.error && <Txt accessibilityRole="alert" style={{ color: palette.danger }}>{command.error}</Txt>}
@@ -384,7 +374,7 @@ export function RiderDashboardDesign({ history = false, orderId }: { history?: b
         <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>{[['Assigned today', jobs.filter(job => new Date(job.createdAt).toDateString() === today).length], ['Active jobs', active.length], ['Completed today', completedToday.length]].map(([title, count]) => <Card key={title} style={{ flexGrow: 1, flexBasis: 90 }}><Txt style={{ color: palette.muted, fontSize: 12 }}>{title}</Txt><Txt style={styles.title}>{count}</Txt></Card>)}</View>
       </>}
       {!!command.error && !decision && <Txt accessibilityRole="alert" style={{ color: palette.danger }}>{command.error}</Txt>}
-      {orderId ? <Section title={'Order #' + orderId} action="Show all jobs" onPress={() => router.replace('/rider/jobs')} /> : <TabsRow items={['All', 'Pickup', 'Delivery']} value={filter} onChange={setFilter} />}
+      {orderId ? <Section title={`Order ${jobs.find(job => job.transactionId === orderId)?.order.orderReference || `#${orderId}`}`} action="Show all jobs" onPress={() => router.replace('/rider/jobs')} /> : <TabsRow items={['All', 'Pickup', 'Delivery']} value={filter} onChange={setFilter} />}
       <View style={{ gap: 5 }}><Txt style={styles.heading}>{history ? 'Past assignments' : 'My deliveries'} ({shown.length})</Txt><Txt style={styles.muted}>{history ? 'Most recently updated trips appear first.' : 'Accepted trips appear first. Open a trip for its next step, route, contact and handover actions.'}</Txt></View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch', gap: 16 }}>
         {shown.map(job => <Pressable key={job.id} testID={`rider-job-card-${job.id}`} accessibilityRole="button" accessibilityLabel={`View ${job.stage.toLowerCase()} order #${job.transactionId} details`} onPress={() => { command.setError(''); setSelectedId(job.id); }} style={({ pressed }) => ({ width: width >= 900 ? '48.8%' : '100%', opacity: pressed ? 0.8 : 1 })}>
@@ -399,7 +389,7 @@ export function RiderDashboardDesign({ history = false, orderId }: { history?: b
         const job = selectedJob;
         const stops = job.stage === 'Pickup' ? [job.order.customer, job.order.shop] : [job.order.shop, job.order.customer];
         return navigationStop !== null && job.status === 'Accepted' ? <RiderNavigationPanel key={job.id + ':' + navigationStop} stop={stops[navigationStop]} destinationKind={(job.stage === 'Pickup' ? navigationStop === 0 : navigationStop === 1) ? 'customer' : 'shop'} onBack={() => setNavigationStop(null)} /> : <View style={{ gap: 16 }}>
-            <View style={[styles.between, { flexWrap: 'wrap', gap: 10 }]}><Txt style={styles.heading}>{job.stage} · Order #{job.transactionId}</Txt><Badge value={job.status === 'Accepted' ? job.order.status : job.status} /></View>
+            <View style={[styles.between, { flexWrap: 'wrap', gap: 10 }]}><Txt style={styles.heading}>{job.stage} · Order {job.order.orderReference || `#${job.transactionId}`}</Txt><Badge value={job.status === 'Accepted' ? job.order.status : job.status} /></View>
             <Txt style={styles.muted}>{job.order.shop.name} · {job.order.serviceName} · {job.order.kiloAmount} kg</Txt>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16, padding: 16, borderRadius: 14, backgroundColor: palette.soft }}>
               <JobFact title="Your trip earnings" value={job.earnings == null ? "Not recorded for this older job" : money(job.earnings)} /><JobFact title="Schedule" value={scheduleLabel(job.order)} /><JobFact title="Order total" value={job.order.totalAmount != null ? money(job.order.totalAmount) : (job.status === 'Offered' ? 'Available after acceptance' : 'Not available')} />
@@ -460,10 +450,10 @@ export function OperationsDashboardDesign() {
   const applications = riders.filter(rider => ['Draft', 'Pending', 'Rejected'].includes(rider.applicationStatus || ''));
   const roster = riders.filter(rider => !['Draft', 'Pending', 'Rejected'].includes(rider.applicationStatus || ''));
   function reviewApplication(rider: Rider) { setApplicant(rider); setCanApprove(false); setReviewStatus(rider.applicationStatus || 'Loading'); setReason(''); command.setError(''); }
-  const unassigned = (order: DeliveryOrder) => !['BookingPending', 'Completed', 'Cancelled', 'AtPartner', 'LaundryReceived', 'Washing', 'Drying', 'Folding', 'Delivered', 'ReadyForCollection'].includes(order.workflowStatus) && !order.assignments.some(job => ['Offered', 'Accepted'].includes(job.status));
+  const unassigned = (order: DeliveryOrder) => assignableStages.includes(order.workflowStatus) && !order.assignments.some(job => ['Offered', 'Accepted'].includes(job.status));
   const delayed = (order: DeliveryOrder) => !['Completed', 'Cancelled'].includes(order.workflowStatus) && scheduledAt(order).getTime() < Date.now();
   const issue = (order: DeliveryOrder) => order.events[order.events.length - 1]?.action === 'IssueReported';
-  const visible = orders.filter(order => (filter === 'All' || filter === 'Unassigned' && unassigned(order) || filter === 'Pending' && order.workflowStatus === 'BookingPending' || filter === 'Active' && !['Completed', 'Cancelled', 'BookingPending'].includes(order.workflowStatus) || filter === 'Completed' && order.workflowStatus === 'Completed' || filter === 'Delayed' && delayed(order) || filter === 'Issues' && issue(order)) && `${order.id} ${order.userName} ${order.shop.shopName}`.toLowerCase().includes(search.toLowerCase()));
+  const visible = orders.filter(order => (filter === 'All' || filter === 'Unassigned' && unassigned(order) || filter === 'Pending' && order.workflowStatus === 'BookingPending' || filter === 'Active' && !['Completed', 'Cancelled', 'BookingPending'].includes(order.workflowStatus) || filter === 'Completed' && order.workflowStatus === 'Completed' || filter === 'Delayed' && delayed(order) || filter === 'Issues' && issue(order)) && `${order.id} ${order.orderReference || ""} ${order.userName} ${order.shop.shopName}`.toLowerCase().includes(search.toLowerCase()));
   async function assign() {
     if (!selected || !assignmentOptions.data || assignmentOptions.error || !assignmentOptions.data.riders.some(rider => rider.userId === riderId)) return;
     if (await command.send(`/delivery/orders/${selected.id}/assign`, { riderId, stage: assignmentOptions.data.stage, expectedVersion: assignmentOptions.data.workflowVersion, reason: reason.trim() || undefined })) { setSelected(null); toast.success({ title: 'Rider assigned' }); }
@@ -489,11 +479,11 @@ export function OperationsDashboardDesign() {
       <View style={{ gap: 4 }}><Txt accessibilityRole="header" style={styles.heading}>Order monitoring</Txt><Txt style={styles.muted}>Review progress and audit history. Use manual assignment or reassignment when a job needs intervention.</Txt></View>
       <SearchBox value={search} onChangeText={setSearch} placeholder="Search order, customer, or laundry partner" />
       <TabsRow items={['Unassigned', 'Pending', 'Active', 'Completed', 'Delayed', 'Issues', 'All']} value={filter} onChange={setFilter} />
-      {visible.map(order => <Card key={order.id}><View style={styles.between}><Txt style={styles.heading}>Order #{order.id} · {order.shop.shopName}</Txt><Badge value={order.workflowStatus} /></View><Txt>{order.userName} · {order.serviceName} · {order.kiloAmount} kg · {money(order.totalAmount)}</Txt><Txt style={styles.muted}>{address(order)}</Txt>{delayed(order) && <Txt style={{ color: palette.warning }}>Past scheduled service time · review progress</Txt>}{issue(order) && <Txt style={{ color: palette.danger }}>Issue: {order.events[order.events.length - 1].detail}</Txt>}
+      {visible.map(order => <Card key={order.id}><View style={styles.between}><Txt style={styles.heading}>Order {order.orderReference || `#${order.id}`} · {order.shop.shopName}</Txt><Badge value={order.workflowStatus} /></View><Txt>{order.userName} · {order.serviceName} · {order.kiloAmount} kg · {money(order.totalAmount)}</Txt><Txt style={styles.muted}>{address(order)}</Txt>{delayed(order) && <Txt style={{ color: palette.warning }}>Past scheduled service time · review progress</Txt>}{issue(order) && <Txt style={{ color: palette.danger }}>Issue: {order.events[order.events.length - 1].detail}</Txt>}
         {order.assignments.map(job => <Txt key={job.id} style={{ fontSize: 12, color: palette.muted }}>{job.stage}: {job.rider?.name} · {job.status} · {stamp(job.updatedAt)}</Txt>)}
         <View style={[styles.row, { flexWrap: 'wrap' }]}>
           <Button title="View audit & details" onPress={() => router.push(`/admin/order?id=${order.id}` as Href)} />
-          {['PickupQueued', 'PickupAssigned', 'PickupAccepted', 'PickupEnRoute', 'LaundryPickedUp', 'ReadyForDelivery', 'DeliveryAssigned', 'DeliveryAccepted', 'CleanLaundryCollected', 'OutForDelivery'].includes(order.workflowStatus) && <Button title="Assign / reassign rider" outline compact onPress={() => { setSelected(order); setRiderId(0); setReason(''); command.setError(''); }} />}
+          {assignableStages.includes(order.workflowStatus) && <Button title="Assign / reassign rider" outline compact onPress={() => { setSelected(order); setRiderId(0); setReason(''); command.setError(''); }} />}
         </View>
       </Card>)}
       {!query.isLoading && !query.error && !visible.length && <Empty title="No orders in this queue" message="Bookings and deliveries will appear as their workflow progresses." />}
@@ -513,7 +503,7 @@ export function OperationsDashboardDesign() {
       <Button title="Reject application" disabled={reviewStatus !== 'Pending'} outline color={palette.danger} busy={command.busy} onPress={async () => { if (applicant && reviewStatus === 'Pending' && await command.send(`/delivery/riders/${applicant.userId}/review`, { status: 'Rejected', reason: reason.trim() || undefined })) { toast.warning({ title: 'Rider rejected', message: `${applicant.user.name}'s application was declined.` }); setApplicant(null); } }} />
       <Button title="Cancel" disabled={command.busy} outline onPress={() => setApplicant(null)} />
     </ActionModal>
-    <ActionModal visible={!!selected} close={() => !command.busy && setSelected(null)}><Txt style={styles.heading}>Manual assignment · Order #{selected?.id}</Txt><Txt style={styles.muted}>Use this when a job needs admin intervention. Choose an online rider; known distances are sorted nearest first, with workload used to break ties.</Txt>
+    <ActionModal visible={!!selected} close={() => !command.busy && setSelected(null)}><Txt style={styles.heading}>Manual assignment · Order {selected?.orderReference || `#${selected?.id}`}</Txt><Txt style={styles.muted}>Use this when a job needs admin intervention. Choose an online rider; known distances are sorted nearest first, with workload used to break ties.</Txt>
       <State query={assignmentOptions} />
       {assignmentOptions.data && !assignmentOptions.error && <>
         <View style={{ backgroundColor: palette.soft, padding: 14, borderRadius: 12, gap: 6 }}><View style={[styles.row, { gap: 8 }]}><MapPin size={18} color={palette.primary} /><Txt style={{ color: palette.primary, fontWeight: '600' }}>{assignmentOptions.data.stage === 'Pickup' ? 'Customer pickup location' : 'Laundry shop collection location'}</Txt></View><Txt>{assignmentOptions.data.origin.name}</Txt><Txt style={{ fontSize: 12, lineHeight: 20, color: palette.muted }}>{assignmentOptions.data.origin.address}</Txt>

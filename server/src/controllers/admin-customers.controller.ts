@@ -7,7 +7,7 @@ import { AuthRequest } from '../middleware/auth.middleware';
 import { sendSuccess, sendError } from '../utils/response';
 
 const customerWhere = { isAdmin: false, isShopOwner: false, isRider: false, riderProfile: { is: null } } as const;
-const customerSelect = { id: true, name: true, email: true, phone: true, createdAt: true, isBlocked: true, blockReason: true, blockedAt: true, accessVersion: true } as const;
+const customerSelect = { id: true, customerReference: true, name: true, email: true, phone: true, createdAt: true, isBlocked: true, blockReason: true, blockedAt: true, accessVersion: true } as const;
 const listSchema = z.object({ search: z.string().trim().max(200).default(''), status: z.enum(['All', 'Active', 'Blocked']).default('All'), page: z.coerce.number().int().min(1).max(100000).default(1) });
 const accessSchema = z.object({ params: z.object({ userId: z.coerce.number().int().positive() }), body: z.object({ blocked: z.boolean(), expectedVersion: z.number().int().nonnegative(), reason: z.string().trim().min(5).max(1000) }).strict() });
 
@@ -17,7 +17,7 @@ export class AdminCustomersController {
       const { search, status, page } = listSchema.parse(req.query);
       const where: Prisma.UserWhereInput = { ...customerWhere,
         ...(status !== 'All' ? { isBlocked: status === 'Blocked' } : {}),
-        ...(search ? { OR: ['name', 'email', 'phone'].map(field => ({ [field]: { contains: search, mode: 'insensitive' } })) } : {}),
+        ...(search ? { OR: ['name', 'email', 'phone', 'customerReference'].map(field => ({ [field]: { contains: search, mode: 'insensitive' } })) } : {}),
       };
       const [total, customers] = await prisma.$transaction([
         prisma.user.count({ where }),

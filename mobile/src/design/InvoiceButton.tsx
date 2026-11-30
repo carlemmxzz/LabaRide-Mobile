@@ -37,7 +37,7 @@ export function InvoiceButton({ orderId }: { orderId: number }) {
             <View style={styles.between}><Txt accessibilityRole="header" style={styles.title}>Invoice</Txt><Button title="Close invoice" compact outline onPress={() => setVisible(false)} /></View>
             <QueryState loading={invoice.isFetching} error={invoice.error} retry={() => invoice.refetch()} />
             {data && !invoice.isFetching && !invoice.error && <>
-              <View style={{ gap: 4 }}><Txt style={styles.heading}>{data.number}</Txt><Txt style={styles.muted}>Order #{data.orderId} · {data.status.replace(/([a-z])([A-Z])/g, '$1 $2')}</Txt><Txt style={styles.muted}>{invoiceDate(data.createdAt)}</Txt></View>
+              <View style={{ gap: 4 }}><Txt style={styles.heading}>{data.number}</Txt><Txt style={styles.muted}>Order {data.orderReference || `#${data.orderId}`} · {data.status.replace(/([a-z])([A-Z])/g, '$1 $2')}</Txt><Txt style={styles.muted}>{invoiceDate(data.createdAt)}</Txt></View>
               <View style={{ gap: 4 }}><Txt style={styles.heading}>{data.shop.name}</Txt>{!!data.shop.address && <Txt>{data.shop.address}</Txt>}{!!data.shop.phone && <Txt selectable>{data.shop.phone}</Txt>}</View>
               <Txt>Customer: {data.customer.name}</Txt>
               <View style={{ paddingVertical: 12, borderTopWidth: 1, borderBottomWidth: 1, borderColor: palette.line, gap: 8 }}>

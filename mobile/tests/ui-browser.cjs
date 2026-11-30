@@ -26,7 +26,10 @@ const applicationTest = process.argv.includes('--application');
 const dialogTest = process.argv.includes('--dialogs');
 const logoutTest = process.argv.includes('--logout');
 const brandTest = process.argv.includes('--branding');
+const welcomeHeroTest = process.argv.includes('--welcome-hero');
 const shopBrowseTest = process.argv.includes('--shop-browsing');
+const mapFinderTest = process.argv.includes('--map-finder');
+const homeMapTest = process.argv.includes('--home-map');
 const customerProfileTest = process.argv.includes('--customer-profile');
 const desktopSettingsTest = process.argv.includes('--desktop-settings');
 const settingsWrites = [];
@@ -49,6 +52,7 @@ let failServiceDelete = false;
 let photoBytes, hasPhoto = false, brokenPhoto = false;
 fs.mkdirSync(artifacts, { recursive: true });
 const user = { id: 7, name: 'Test Customer With A Long Name', email: 'ui-test@example.test', isShopOwner: !deliveryTest && !dispatchTest, isAdmin: approvalTest || dispatchTest, isRider: deliveryTest,
+  phone: '09123456789', birthdate: '1995-05-10T00:00:00.000Z', gender: 'Female',
   address_line_1: '123 Long Street Name, Building Two', city: 'Naga', state_province: 'Camarines Sur', postal_code: '4400', country: 'Philippines', address_type: 'Home', latitude: 13.6217, longitude: 123.1948 };
 const shops = [{ ...user, id: 101, userId: 7, approvalStatus: approvalTest || applicationTest ? 'Pending' : 'Approved', applicationVersion: 1, createdAt: new Date().toISOString(), pickupEnabled: true, shopName: 'Test Laundry & Fabric Care With A Long Shop Name', openingTime: '08:00', closingTime: '18:00', contactNumber: '09123456789', services: [{ id: 1, serviceName: 'Full Service', price: 215, packageKilos: 8 }, { id: 2, serviceName: 'Wash Only', price: 25 }], kiloPrices: [], clothingTypes: [], householdItems: [] },
   { ...user, id: 102, userId: 8, approvalStatus: 'Approved', applicationVersion: 1, createdAt: new Date().toISOString(), shopName: 'Test Neighborhood Laundry', latitude: 13.63, services: [] }];
@@ -83,6 +87,7 @@ if (liveOperationsTest) {
   shops[0].services[1].color = '#D0C1E8';
   orders[1].serviceName = 'Wash Only';
   orders[1].estimatedReadyAt = new Date(Date.now() - 3600000).toISOString();
+  orders.find(order => order.id === 52).workflowVersion = 1;
 }
 if (processingTimerTest) {
   const started = new Date(Date.now() - 5 * 60000).toISOString();
@@ -134,7 +139,7 @@ const server = http.createServer((req,res) => {
   let filename = path.resolve(root, 'dist', relative);
   if (!filename.startsWith(path.join(root,'dist') + path.sep)) filename = path.join(root,'dist/index.html');
   if (!fs.existsSync(filename) || fs.statSync(filename).isDirectory()) filename = path.join(root,'dist/index.html');
-  const mime = { '.js':'text/javascript', '.html':'text/html', '.ttf':'font/ttf', '.png':'image/png', '.jpg':'image/jpeg', '.json':'application/json' };
+  const mime = { '.js':'text/javascript', '.css':'text/css', '.html':'text/html', '.ttf':'font/ttf', '.png':'image/png', '.jpg':'image/jpeg', '.json':'application/json' };
   res.writeHead(200, { 'Content-Type': mime[path.extname(filename)] || 'application/octet-stream' });
   fs.createReadStream(filename).pipe(res);
 });
@@ -159,9 +164,10 @@ async function waitFor(expression, timeout = 10000) {
 async function visit(route, width, expected, screenshot) {
   errors = [];
   if (sessionScriptId) await command('Page.removeScriptToEvaluateOnNewDocument',{identifier:sessionScriptId});
-  const fixedClock = scheduleTest || shopBrowseTest ? `const OriginalDate=Date;globalThis.Date=class extends OriginalDate{constructor(...args){super(...(args.length?args:[Date.parse('2026-10-22T02:30:00Z')]));}static now(){return OriginalDate.parse('2026-10-22T02:30:00Z');}};` : '';
+  const fixedClock = scheduleTest || shopBrowseTest || mapFinderTest ? `const OriginalDate=Date;globalThis.Date=class extends OriginalDate{constructor(...args){super(...(args.length?args:[Date.parse('2026-10-22T02:30:00Z')]));}static now(){return OriginalDate.parse('2026-10-22T02:30:00Z');}};` : '';
   const savedAddressFixture = scheduleTest ? `localStorage.setItem('labaride-addresses:7',${JSON.stringify(JSON.stringify([{ ...user, address_line_1: '88 Saved Address Street', address_type: 'Work', access_code: 'Gate 2', dropoff_instructions: 'Ring the bell' }]))});` : '';
-  const script = await command('Page.addScriptToEvaluateOnNewDocument',{source:`${fixedClock}${savedAddressFixture}sessionStorage.setItem('auth_token','isolated-ui-test');sessionStorage.setItem('auth_user',${JSON.stringify(JSON.stringify(user))});`});
+  const authFixture = welcomeHeroTest ? '' : `sessionStorage.setItem('auth_token','isolated-ui-test');sessionStorage.setItem('auth_user',${JSON.stringify(JSON.stringify(user))});`;
+  const script = await command('Page.addScriptToEvaluateOnNewDocument',{source:`${fixedClock}${savedAddressFixture}${authFixture}`});
   sessionScriptId = script.identifier;
   await command('Emulation.setDeviceMetricsOverride', { width, height: width < 768 ? 844 : 1000, deviceScaleFactor: 1, mobile: false });
   await command('Page.navigate', { url: `http://127.0.0.1:4178${route}` });
@@ -180,15 +186,15 @@ async function visit(route, width, expected, screenshot) {
   console.log('PASS', width, route, mode);
 }
 async function clickText(text) {
-  const clicked = await evaluate(`(()=>{const candidates=Array.from(document.querySelectorAll('[role="button"],[role="tab"],[role="radio"],a')).filter(e=>e.innerText.trim()===${JSON.stringify(text)}||e.getAttribute("aria-label")===${JSON.stringify(text)});const e=candidates.find(e=>e.closest('[aria-modal="true"],[role="dialog"]'))||candidates[0];if(e){e.click();return true}return false})()`);
+  const clicked = await evaluate(`(()=>{const candidates=Array.from(document.querySelectorAll('button,[role="button"],[role="tab"],[role="radio"],a')).filter(e=>e.innerText.trim()===${JSON.stringify(text)}||e.getAttribute("aria-label")===${JSON.stringify(text)});const e=candidates.find(e=>e.closest('[aria-modal="true"],[role="dialog"]'))||candidates[0];if(e){e.click();return true}return false})()`);
   assert.ok(clicked,'Missing interactive control: '+text);
   await pause(150);
 }
 (async () => {
-  if (photoTest || riderApplicationTest || weightTest || shopRequirementsTest || desktopSettingsTest || customerProfileTest) {
+  if (photoTest || riderApplicationTest || weightTest || shopRequirementsTest || desktopSettingsTest || customerProfileTest || analyticsTest) {
     const sharp = require('../../server/node_modules/sharp');
     photoBytes = await sharp({ create: { width: 240, height: 160, channels: 3, background: '#2457AD' } }).jpeg().toBuffer();
-    fs.writeFileSync(path.join(artifacts,'upload-test.jpg'),photoBytes);
+    if (!analyticsTest) fs.writeFileSync(path.join(artifacts,'upload-test.jpg'),photoBytes);
   }
   await new Promise(resolve => server.listen(4178,'127.0.0.1',resolve));
   const chrome = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
@@ -211,9 +217,25 @@ async function clickText(text) {
     if (message.method === 'Fetch.requestPaused') {
       const { requestId, request } = message.params;
       try {
-        if(shopBrowseTest && request.url.includes('unpkg.com/leaflet')) {
+        if (homeMapTest && request.url.includes('unpkg.com/leaflet')) {
+          const extension = request.url.endsWith('.css') ? 'css' : 'js';
+          const cached = path.join(root, '.expo/home-map-tests', 'leaflet.' + extension);
+          if (!fs.existsSync(cached)) { await command('Fetch.continueRequest', { requestId }); return; }
+          await command('Fetch.fulfillRequest', { requestId, responseCode: 200,
+            responseHeaders: [{ name: 'Content-Type', value: extension === 'js' ? 'application/javascript' : 'text/css' }],
+            body: fs.readFileSync(cached).toString('base64') });
+          return;
+        }
+        if (homeMapTest && request.url.startsWith('https://api.mapbox.com/styles/')) {
+          // Offline imagery fixture; Leaflet, pins, viewport and controls are real.
+          await command('Fetch.fulfillRequest', { requestId, responseCode: 200,
+            responseHeaders: [{ name: 'Content-Type', value: 'image/png' }, { name: 'Access-Control-Allow-Origin', value: '*' }],
+            body: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=' });
+          return;
+        }
+        if((shopBrowseTest || mapFinderTest || desktopSettingsTest) && request.url.includes('unpkg.com/leaflet')) {
           // Isolated map fixture: validate coordinates and marker placement without tile requests.
-          const js = `window.L={map:function(node){node.style.background='repeating-linear-gradient(0deg,#EDF3F7,#EDF3F7 39px,#DEE7EF 40px)';return{node:node,attributionControl:{setPrefix:function(){}},setView:function(coords){node.dataset.center=JSON.stringify(coords);return this},fitBounds:function(){return this},stop:function(){},remove:function(){node.innerHTML=''},on:function(){return this}}},tileLayer:function(){return{addTo:function(){return this}}},divIcon:function(o){return o},marker:function(coords){return{addTo:function(map){var pin=document.createElement('div');pin.className='shop-test-marker';pin.dataset.latitude=coords[0];pin.dataset.longitude=coords[1];pin.textContent='Shop pin';pin.style.cssText='position:absolute;left:50%;top:50%;color:#2457AD;font-weight:bold';map.node.appendChild(pin);return this},bindPopup:function(){return this},on:function(){return this}}},featureGroup:function(){return{getBounds:function(){return{pad:function(){return this}}}}}};`;
+          const js = `window.L={map:function(node,options){const handlers={};let center=[0,0], zoom=14;node.dataset.wheelZoom=String(options?.scrollWheelZoom!==false);node.style.background='repeating-linear-gradient(0deg,#EDF3F7,#EDF3F7 39px,#DEE7EF 40px)';return{node:node,attributionControl:{setPrefix:function(){}},setView:function(coords,level){center=coords;zoom=level;node.dataset.center=JSON.stringify(coords);handlers.moveend?.();return this},getCenter:function(){return {lat:center[0],lng:center[1]}},getZoom:function(){return zoom},panTo:function(point){return this.setView([point.lat,point.lng],zoom)},flyTo:function(coords,zoom){node.dataset.focus=JSON.stringify([coords,zoom]);return this},fitBounds:function(){return this},stop:function(){},remove:function(){node.innerHTML=''},on:function(name,handler){handlers[name]=handler;return this},fire:function(name,event){handlers[name]?.(event);return this}}},tileLayer:function(){return{addTo:function(){return this}}},divIcon:function(o){return o},marker:function(coords,opts){return{addTo:function(map){var pin=document.createElement('div');pin.className='shop-test-marker';pin.dataset.latitude=coords[0];pin.dataset.longitude=coords[1];pin.innerHTML=opts.icon.html;pin.style.cssText='position:absolute;left:50%;top:50%;color:#626B7D;font-weight:bold';map.node.appendChild(pin);this.pin=pin;return this},getElement:function(){return this.pin},setLatLng:function(coords){this.pin.dataset.latitude=coords[0];this.pin.dataset.longitude=coords[1];return this},bindPopup:function(){return this},bindTooltip:function(content){this.tooltip=document.createElement('div');this.tooltip.className='leaflet-tooltip laundry-map-shop-tooltip';this.tooltip.appendChild(content);return this},openTooltip:function(){this.pin.appendChild(this.tooltip);return this},closeTooltip:function(){this.tooltip.remove();return this},on:function(name,handler){this.pin.addEventListener(name,handler);return this}}},featureGroup:function(){return{getBounds:function(){return{pad:function(){return this}}}}}};`;
           await command('Fetch.fulfillRequest',{requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:request.url.includes('.js')?'application/javascript':'text/css'},{name:'Access-Control-Allow-Origin',value:'*'}],body:Buffer.from(request.url.includes('.js')?js:'').toString('base64')});
           return;
         }
@@ -237,6 +259,11 @@ async function clickText(text) {
         }
         if (!request.url.includes('/api/')) { await command('Fetch.continueRequest',{ requestId }); return; }
         const endpoint = new URL(request.url).pathname;
+        if (analyticsTest && endpoint === '/api/users/7/photo' && request.method === 'GET') {
+          const broken = new URL(request.url).searchParams.get('v') === '2';
+          await command('Fetch.fulfillRequest', {requestId,responseCode:broken?404:200,responseHeaders:[{name:'Content-Type',value:'image/jpeg'}],body:broken?'':photoBytes.toString('base64')});
+          return;
+        }
         if(customerProfileTest && endpoint==='/api/users/7/photo') {
           if(request.method==='PUT') { const body=JSON.parse(request.postData);assert.ok(body.imageBase64);settingsWrites.push({endpoint});user.photoUrl='/api/users/7/photo?v=1'; }
           const binary=request.method==='GET';
@@ -249,6 +276,12 @@ async function clickText(text) {
           return;
         }
         const photoEndpoint = endpoint === '/api/shops/101/photo';
+        if (request.method === 'POST' && endpoint === '/api/auth/verify-token') {
+          await command('Fetch.fulfillRequest', { requestId, responseCode: 200,
+            responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Access-Control-Allow-Origin', value: '*' }],
+            body: Buffer.from(JSON.stringify({ success: true, data: { user, token: 'isolated-ui-test' } })).toString('base64') });
+          return;
+        }
         if((pullTest || riderAlertsTest) && request.method==='GET' && /^\/api\/delivery\/orders\/(42|43)\/route-preview$/.test(endpoint)) {
           const pickup=endpoint.includes('/42/');
           const customer=missingRoutePin?null:{latitude:pickup?13.62:13.64,longitude:pickup?123.19:123.21},shop={latitude:13.63,longitude:123.2};
@@ -265,6 +298,7 @@ async function clickText(text) {
           || pullTest && request.method === 'PUT' && (/^\/api\/delivery\/orders\/\d+\/claim$/.test(endpoint) || endpoint === '/api/delivery/availability')
           || bookingTest && request.method === 'PUT' && endpoint === '/api/delivery/orders/42/action'
           || orderStepsTest && request.method === 'PUT' && endpoint === '/api/delivery/orders/42/action'
+          || liveOperationsTest && request.method === 'PUT' && endpoint === '/api/delivery/orders/52/action'
           || manualTimersTest && request.method === 'PUT' && endpoint === '/api/transactions/42/timer'
           || trackingTest && request.method === 'PUT' && endpoint === '/api/delivery/location'
           || shopRequirementsTest && request.method === 'PUT' && (/^\/api\/shops\/101\/documents\/[^/]+(?:\/review)?$/.test(endpoint) || endpoint === '/api/admin/shops/101/review')
@@ -299,14 +333,22 @@ async function clickText(text) {
           await command('Fetch.fulfillRequest',{requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/json'},{name:'Access-Control-Allow-Origin',value:'*'}],body:Buffer.from(JSON.stringify({success:true,data:orders[0]})).toString('base64')});
           return;
         }
+        if (liveOperationsTest && request.method === 'PUT' && endpoint === '/api/delivery/orders/52/action') {
+          const body = JSON.parse(request.postData);
+          assert.deepEqual(body, { action: 'startProcessing', expectedVersion: 1 });
+          workflowWrites.push(body);
+          Object.assign(orders.find(order => order.id === 52), { workflowStatus: 'Processing', status: 'Processing', workflowVersion: 2 });
+          await command('Fetch.fulfillRequest',{requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/json'},{name:'Access-Control-Allow-Origin',value:'*'}],body:Buffer.from(JSON.stringify({success:true,data:{id:52}})).toString('base64')});
+          return;
+        }
         if (orderStepsTest && request.method === 'PUT' && endpoint === '/api/delivery/orders/42/action') {
           const body = JSON.parse(request.postData);
           assert.equal(body.expectedVersion,orders[0].workflowVersion);
-          const next = { wash: 'Washing', dry: 'Drying', fold: 'Folding', ready: 'ReadyForDelivery', confirmReceipt: 'Completed' }[body.action];
+          const next = { receiveAndStart: 'Processing', startProcessing: 'Processing', ready: 'ReadyForDelivery', confirmReceipt: 'Completed' }[body.action];
           assert.ok(next,'Only expected step actions are submitted');
           workflowWrites.push(body); orders[0].workflowStatus=next; orders[0].workflowVersion++;
-          if (next==='Washing') orders[0].processingStartedAt=new Date().toISOString();
-          if (next==='Drying') orders[0].dryingStartedAt=new Date().toISOString();
+          if (next==='Processing') orders[0].processingStartedAt=new Date().toISOString();
+          if (body.action==='receiveAndStart') orders[0].receivedAt=orders[0].processingStartedAt;
           if (next==='Completed') orders[0].completedAt=new Date().toISOString();
           orders[0].events.push({ id: orders[0].events.length+1, action: body.action, toStatus: next, createdAt: new Date().toISOString(), actor: { name: user.name } });
           await command('Fetch.fulfillRequest',{requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/json'},{name:'Access-Control-Allow-Origin',value:'*'}],body:Buffer.from(JSON.stringify({success:true,data:{id:42}})).toString('base64')});
@@ -317,7 +359,7 @@ async function clickText(text) {
           workflowWrites.push(body);
           const changedAt = scheduleTest ? '2026-10-22T02:30:00Z' : new Date().toISOString();
           Object.assign(orders[0], body, { updatedAt: changedAt });
-          if (body.status === 'Queued') orders[0].receivedAt = changedAt;
+          if (body.status === 'Queued' || body.receiveAndStart) orders[0].receivedAt = changedAt;
           if (body.status === 'Processing') orders[0].processingStartedAt = changedAt;
           if (body.status === 'Ready') orders[0].readyAt = changedAt;
           if (body.status === 'Completed') orders[0].completedAt = changedAt;
@@ -464,6 +506,12 @@ async function clickText(text) {
             body:Buffer.from(JSON.stringify(failServiceDelete?{success:false,error:{message:'Unable to delete this service. Try again.'}}:{success:true,data:{id:1}})).toString('base64')});
           return;
         }
+        if (mapFinderTest && photoEndpoint && request.method === 'GET') {
+          await command('Fetch.fulfillRequest',{ requestId, responseCode: 200,
+            responseHeaders: [{name:'Content-Type', value:'image/jpeg'}],
+            body: fs.readFileSync(path.join(root, 'assets/brand/hero-laundry-shop.jpg')).toString('base64') });
+          return;
+        }
         if (photoTest && photoEndpoint && request.method !== 'OPTIONS') {
           if (request.method === 'PUT' && mode !== 'error') {
             const input = JSON.parse(request.postData);
@@ -523,7 +571,51 @@ async function clickText(text) {
     }
   });
   await command('Page.enable'); await command('Runtime.enable');
-  await command('Fetch.enable',{ patterns:[{urlPattern:'*/api/*'}, ...(trackingTest || pullTest || shopBrowseTest ? [{urlPattern:'*unpkg.com/leaflet*'}] : []), ...(pullTest?[{urlPattern:'https://api.mapbox.com/directions/*'}]:[])] });
+  await command('Fetch.enable',{ patterns:[{urlPattern:'*/api/*'}, ...(trackingTest || pullTest || shopBrowseTest || mapFinderTest || desktopSettingsTest || homeMapTest ? [{urlPattern:'*unpkg.com/leaflet*'}] : []), ...(homeMapTest ? [{urlPattern:'https://api.mapbox.com/styles/*'}] : []), ...(pullTest?[{urlPattern:'https://api.mapbox.com/directions/*'}]:[])] });
+  if (homeMapTest) {
+    user.isShopOwner = false;
+    const frame = 'document.querySelector("[data-testid=home-discovery-map] iframe")';
+    for (const width of [320, 390, 768, 1440]) {
+      await visit('/home', width, 'Find Laundry Near You');
+      assert.equal(await evaluate('!!document.querySelector("[data-testid=customer-mobile-brand]")'), width < 1024, 'Small-screen header shows the brand');
+      await waitFor(frame + '?.contentWindow?.map && ' + frame + '.contentWindow.data.shops.length===2');
+      const metrics = await evaluate("(()=>{const map=document.querySelector('[data-testid=home-discovery-map]').getBoundingClientRect();return {top:map.top,height:map.height,nearby:document.querySelector('[data-testid=home-nearby-shops]').getBoundingClientRect().top,all:document.querySelector('[data-testid=customer-shop-discovery]').getBoundingClientRect().top};})()");
+      assert.ok(metrics.top < (width < 768 ? 550 : 500), 'Map is visible near the top');
+      assert.equal(metrics.height, width >= 1024 ? 380 : width >= 700 ? 330 : 280);
+      assert.ok(metrics.nearby > metrics.top && metrics.all > metrics.nearby);
+      assert.equal(await evaluate(frame + '.contentWindow.userMarker.options.title'), 'Your location');
+      await evaluate('void ' + frame + '.contentWindow.markers.find(marker=>marker.options.title===' + JSON.stringify(shops[0].shopName) + ").fire('click')");
+      await waitFor('!!document.querySelector("[data-testid=map-shop-preview]")');
+      assert.ok((await evaluate('document.querySelector("[data-testid=map-shop-preview]").innerText')).includes('View Shop'));
+      assert.equal(await evaluate("(()=>{const p=document.querySelector('[data-testid=map-shop-preview]').getBoundingClientRect();const m=document.querySelector('[data-testid=home-discovery-map]').getBoundingClientRect();return p.left>=m.left&&p.right<=m.right&&p.top>=m.top&&p.bottom<=m.bottom;})()"), true, 'Popup stays within the map');
+      if (width === 390 || width === 1440) {
+        const shot = await command('Page.captureScreenshot', { format: 'png' });
+        fs.writeFileSync(path.join(artifacts, 'home-map-preview-' + width + '.png'), Buffer.from(shot.data, 'base64'));
+      }
+      await clickText('View Shop'); await waitFor('location.pathname==="/shops/101"');
+    }
+    for (const field of ['latitude','longitude','address_line_1','address_line_2','city','state_province','postal_code','country']) delete user[field];
+    await visit('/home', 390, 'Your location', 'home-map-no-location');
+    await waitFor(frame + '?.contentWindow?.map && ' + frame + '.contentWindow.data.shops.length===2');
+    assert.equal(await evaluate(frame + '.contentWindow.data.origin'), null);
+    assert.equal(await evaluate(frame + '.contentWindow.userMarker'), null);
+    assert.equal(await evaluate('document.body.innerText.includes("Explore the neighborhood")'), false);
+    await evaluate('void ' + frame + ".contentWindow.markers[0].fire('click')");
+    await waitFor('!!document.querySelector("[data-testid=map-shop-preview]")');
+    assert.equal(await evaluate('document.querySelector("[data-testid=map-shop-preview]").innerText.includes("km away")'), false);
+    await clickText('Close shop preview');
+    await command('Browser.grantPermissions', { origin: 'http://127.0.0.1:4178', permissions: ['geolocation'] });
+    await command('Emulation.setGeolocationOverride', { latitude: 13.63, longitude: 123.1948, accuracy: 10 });
+    await clickText('Use current location');
+    await waitFor(frame + '.contentWindow.data.origin?.latitude===13.63');
+    assert.equal(user.latitude, undefined, 'Browsing GPS does not change the saved delivery address');
+    await clickText('View Full Map'); await waitFor('document.body.innerText.includes("Explore the map")');
+    await visit('/home', 390, 'Your location');
+    await clickText('Choose Location'); await waitFor('document.body.innerText.includes("Set delivery address")');
+    assert.deepEqual(errors, []);
+    console.log('PASS map-first hierarchy, responsive heights, real Leaflet markers, bounded previews, detail navigation, no-location discovery, explicit GPS, manual location and expanded map');
+    return;
+  }
   if(customerProfileTest) {
     user.phone='09123456789';user.birthdate='1995-05-10T00:00:00.000Z';user.gender='Male';user.isAdmin=false;user.isRider=false;
     for(const width of [390,768,1100,1440,1920]) {
@@ -557,6 +649,45 @@ async function clickText(text) {
     assert.equal(settingsWrites.length,2,'Only the photo upload and explicit profile save write data');
     assert.deepEqual(errors,[]);console.log('PASS responsive customer profile/edit, photo upload preserving drafts, profile save, read-only email, address/history/security navigation, cancelled deletion/logout and shop switch');return;
   }
+  if(mapFinderTest) {
+    user.isShopOwner=false; user.isRider=false; user.isAdmin=false;
+    shops[0].photoUrl = '/api/shops/101/photo?v=1';
+    for (let index = 0; index < 9; index++) {
+      shops.push({ ...shops[0], id: 201 + index, shopName: `Finder Laundry ${index + 1}`, photoUrl: null, latitude: 13.7 + index / 100 });
+    }
+    await visit('/map', 1440, 'Explore the map');
+    assert.ok(await evaluate('document.querySelector("[data-testid=shop-finder-sidebar]").getBoundingClientRect().right <= document.querySelector("[data-testid=shop-finder-map]").getBoundingClientRect().left'));
+    await waitFor(`!!document.querySelector('[data-shop-pin="101"]')`);
+    await waitFor(`document.querySelector('[data-shop-pin="101"] img').src.includes('/api/shops/101/photo') && document.querySelector('[data-shop-pin="101"] img').naturalWidth > 0`);
+    assert.ok(await evaluate(`document.querySelector('[data-shop-pin="102"] img').src.startsWith('data:image/')`));
+    const hoverPoint = await evaluate('(() => { const row = document.querySelector("[data-testid=shop-finder-row-101]").getBoundingClientRect(); return { x: row.left + 25, y: row.top + 15 }; })()');
+    await command('Input.dispatchMouseEvent', { type: 'mouseMoved', ...hoverPoint });
+    await waitFor('document.querySelector(".laundry-map-pin-hovered").dataset.shopPin === "101"');
+    await waitFor('!!document.querySelector("[data-testid=shop-finder-row-101] [data-testid=shop-finder-badge-filled]") && document.querySelector(".laundry-map-shop-tooltip").textContent.includes("Open now")');
+    assert.equal(await evaluate('getComputedStyle(document.querySelector(".laundry-map-shop-tooltip")).width'), '240px');
+    assert.equal(await evaluate('getComputedStyle(document.querySelector(".laundry-map-shop-open")).color'), 'rgb(8, 115, 78)');
+    await command('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 });
+    await waitFor('!document.querySelector(".laundry-map-shop-tooltip")');
+    await evaluate(`document.querySelector('[data-shop-pin="102"]').dispatchEvent(new MouseEvent("mouseover"))`);
+    await waitFor('document.querySelector(".laundry-map-shop-tooltip").textContent.includes("Test Neighborhood Laundry")');
+    await evaluate(`document.querySelector('[data-shop-pin="102"]').dispatchEvent(new MouseEvent("mouseout"))`);
+    await evaluate('document.querySelector("[data-testid=shop-finder-row-101]").click()');
+    const focus = 'document.querySelector("[data-testid=shop-finder-map] [data-focus]")?.dataset.focus';
+    await waitFor(`${focus} === ${JSON.stringify(JSON.stringify([[shops[0].latitude, shops[0].longitude], 15]))}`);
+    await visit('/map', 390, 'Explore the map');
+    await waitFor(`!!document.querySelector('[data-shop-pin="209"]')`);
+    await evaluate(`document.querySelector('[data-shop-pin="209"]').click()`);
+    const lastShop = shops.at(-1);
+    await waitFor(`${focus} === ${JSON.stringify(JSON.stringify([[lastShop.latitude, lastShop.longitude], 15]))}`);
+    await waitFor('document.querySelector("[data-testid=shop-finder-row-209]").getAttribute("aria-expanded") === "true"');
+    await waitFor('document.querySelector("[data-testid=shop-finder-list]").scrollTop > 0');
+    assert.equal(await evaluate('document.querySelector(".laundry-map-pin-selected").dataset.shopPin'), '209');
+    await clickText('View shop');
+    await waitFor('location.pathname === "/shops/209"');
+    assert.deepEqual(errors, []);
+    console.log('PASS finder layout, hover, pin selection, list scrolling, and shop details');
+    return;
+  }
   if(shopBrowseTest) {
     user.isShopOwner=false; user.isRider=false; user.isAdmin=false;
     for(const width of [320,390,768,1440]) {
@@ -583,6 +714,189 @@ async function clickText(text) {
     assert.equal(await evaluate(`!!document.querySelector('[data-testid="shop-location-map"]')`),false,'Missing coordinates never show a guessed map pin');
     assert.deepEqual(errors,[]);
     console.log('PASS shop location coordinates, responsive map, missing pins, removed transport toggle, single-service selection and review payload');
+    return;
+  }
+  if (welcomeHeroTest) {
+    for (const width of [320, 390, 768, 1440]) {
+      await visit('/welcome', width, 'Laundry, picked up and delivered.');
+      const preview = 'document.querySelector("[data-testid=welcome-app-preview]")';
+      for (const label of ['Neighborhood Laundry', '0.8 km away', 'Open now', 'Full Service', '₱255 per load', 'Up to 8 kg', 'Pickup and delivery available']) {
+        assert.ok(await evaluate(`${preview}.textContent.includes(${JSON.stringify(label)})`), label);
+      }
+      await waitFor('document.querySelector("[data-testid=welcome-shop-photo] img")?.naturalWidth > 0');
+    }
+    const transform = 'getComputedStyle(document.querySelector("[data-testid=welcome-floating-card]")).transform';
+    assert.ok(await evaluate('!document.querySelector("[data-testid=welcome-hero]").textContent.includes("Register a laundry shop")'));
+    assert.ok(await evaluate('document.querySelectorAll(".welcome-headline-char").length > 20'));
+    await waitFor('getComputedStyle(document.querySelector(".welcome-headline-char:last-child")).opacity === "1"');
+    const before = await evaluate(transform);
+    await waitFor(`${transform} !== ${JSON.stringify(before)}`);
+    const browse = 'document.querySelector("[data-testid=welcome-browse]")';
+    const walkthrough = 'document.querySelector("[data-testid=welcome-walkthrough]")';
+    const movePointer = (x, y) => command('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    const hover = async element => {
+      const [x, y] = await evaluate(`(() => { const r = ${element}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      await movePointer(x, y);
+    };
+    const shine = `getComputedStyle(${browse}, "::after")`;
+    const bloom = `getComputedStyle(${walkthrough}, "::before")`;
+    const signInPulse = 'getComputedStyle(document.querySelector("[data-testid=welcome-sign-in]"), "::after")';
+    const signInButton = 'document.querySelector("[data-testid=welcome-sign-in] [role=button]")';
+    assert.ok(await evaluate(`getComputedStyle(${signInButton}).backgroundImage.startsWith("linear-gradient")`));
+    assert.equal(await evaluate(`getComputedStyle(${signInButton}.lastElementChild).color`), 'rgb(255, 255, 255)');
+    assert.equal(await evaluate(`${signInPulse}.animationDuration`), '2.8s');
+    assert.equal(await evaluate(`${signInPulse}.animationDelay`), '0.45s');
+    const restingShine = await evaluate(`${shine}.transform`);
+    await hover(browse);
+    await waitFor(`${shine}.transitionDuration === "0.9s" && ${shine}.transform !== ${JSON.stringify(restingShine)}`);
+    await hover(walkthrough);
+    assert.equal(await evaluate(`${shine}.transform`), restingShine);
+    assert.equal(await evaluate(`${bloom}.transitionDuration`), '0.62s');
+    await waitFor(`${bloom}.clipPath.startsWith("circle(75%") && getComputedStyle(${walkthrough}.lastElementChild).color === "rgb(255, 255, 255)"`);
+    await movePointer(0, 0);
+    await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    assert.equal(await evaluate(`${signInPulse}.animationName`), 'none');
+    await hover(browse);
+    assert.equal(await evaluate(`${shine}.transform`), restingShine);
+    await movePointer(0, 0);
+    await pause(150);
+    assert.equal(await evaluate('document.querySelectorAll(".welcome-headline-char").length'), 0);
+    const still = await evaluate(transform);
+    await pause(350);
+    assert.equal(await evaluate(transform), still);
+    await clickText('How it works');
+    const how = 'document.querySelector("[data-testid=how-it-works]")';
+    await waitFor(`!!${how}`);
+    const themes = [
+      ['overview', 'rgb(255, 255, 255)', 'rgb(16, 35, 71)'],
+      ['book-a-service', 'rgb(36, 87, 173)', 'rgb(255, 255, 255)'],
+      ['laundry-care', 'rgb(104, 66, 217)', 'rgb(255, 255, 255)'],
+      ['fresh-delivery', 'rgb(22, 103, 120)', 'rgb(255, 255, 255)'],
+    ];
+    const assertHowTheme = async ([id, background, ink], scroll = true) => {
+      if (scroll) await evaluate(`document.getElementById(${JSON.stringify(id)}).scrollIntoView()`);
+      await waitFor(`getComputedStyle(${how}).backgroundColor === "${background}" && getComputedStyle(${how}).color === "${ink}"`);
+      assert.equal(await evaluate(`getComputedStyle(${how}.querySelector("header")).backgroundColor`), background);
+      assert.equal(await evaluate(`getComputedStyle(document.getElementById(${JSON.stringify('how-' + id)})).color`), ink);
+    };
+    assert.equal(await evaluate(`${how}.querySelectorAll("section").length`), 4);
+    await assertHowTheme(themes[0], false);
+    await clickText('See the steps');
+    await assertHowTheme(themes[1], false);
+    const previews = [
+      { tab: 'Customer', device: 'phone', href: '/shops', screens: ['Services & prices', 'Order details', 'Track order'] },
+      { tab: 'Laundry shop', device: 'laptop', href: '/login?intent=shop', screens: ['Services & pricing', 'Processing started', 'Return delivery available'] },
+      { tab: 'Rider', device: 'phone', href: '/rider-signup', screens: ['Available jobs', 'Pickup route', 'Handover proof'] },
+    ];
+    const sendArrow = (preview, key) => evaluate(`${preview}.dispatchEvent(new KeyboardEvent("keydown", {key: "${key}", bubbles: true}))`);
+    for (const [index, { tab, device, href, screens }] of previews.entries()) {
+      await clickText(tab);
+      await assertHowTheme(themes[index + 1], false);
+      const section = `document.getElementById(${JSON.stringify(themes[index + 1][0])})`;
+      const mockup = `${section}.querySelector('[data-testid="how-${device}"]')`;
+      assert.ok(await evaluate(`${mockup}.getAttribute("aria-hidden") === "true"`));
+      assert.equal(await evaluate(`${section}.querySelector('.how-it-works-actions a + [data-testid="how-preview-progress"]').children.length`), 3);
+      assert.equal(await evaluate(`${section}.querySelector(".how-it-works-actions a").getAttribute("href")`), href);
+      assert.deepEqual(await evaluate(`Array.from(${section}.querySelector(".how-it-works-copy").children, element => element.tagName)`), ['H2', 'P']);
+      assert.equal(await evaluate(`getComputedStyle(${section}.querySelector("h2")).color`), 'rgb(255, 255, 255)');
+      assert.equal(await evaluate(`${how}.querySelector("nav [aria-current]").textContent`), tab);
+      for (const [step, marker] of screens.entries()) {
+        if (step) await sendArrow(`${section}.querySelector(".how-it-works-preview")`, 'ArrowRight');
+        await waitFor(`${mockup}.textContent.includes(${JSON.stringify(marker)})`);
+        assert.equal(await evaluate(`${section}.querySelector(".how-it-works-role-label").textContent`), tab);
+      }
+    }
+    const shopOrder = 'document.querySelector("[data-testid=how-preview-order]")';
+    await assertHowTheme(themes[2]);
+    const orderLeft = `${shopOrder}.style.left`;
+    await waitFor(`${orderLeft} === "50%"`);
+    assert.ok(await evaluate(`!${how}.textContent.includes("Replay preview")`));
+    const shopPreview = 'document.querySelector("#laundry-care .how-it-works-preview")';
+    await sendArrow(shopPreview, 'ArrowLeft');
+    await waitFor(`${orderLeft} === "66.666%"`);
+    await sendArrow(shopPreview, 'ArrowRight');
+    assert.equal(await evaluate(orderLeft), '50%', 'reduced motion shows the settled order');
+    await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+    await evaluate(`(() => {
+      const preview = ${shopPreview};
+      const drag = { pointerId: 1, isPrimary: true, button: 0, clientY: 100, bubbles: true };
+      preview.dispatchEvent(new PointerEvent("pointerdown", { ...drag, clientX: 100 }));
+      preview.dispatchEvent(new PointerEvent("pointerup", { ...drag, clientX: 160 }));
+    })()`);
+    await waitFor(`${orderLeft} !== "66.666%"`);
+    await waitFor(`${orderLeft} === "66.666%"`);
+    await assertHowTheme(themes[3]);
+    await sendArrow('document.querySelector("#fresh-delivery .how-it-works-preview")', 'ArrowLeft');
+    const routeStroke = 'document.querySelector("#fresh-delivery path[stroke-dasharray]").getAttribute("stroke-dashoffset")';
+    await waitFor(`Number(${routeStroke}) > 0`);
+    await waitFor(`${routeStroke} === "0"`);
+    for (const theme of [...themes.slice(2), themes[2], themes[1], themes[0]]) await assertHowTheme(theme);
+    await visit('/how-it-works', 1440, 'Laundry shop');
+    await assertHowTheme(themes[1]);
+    const customerProgress = 'document.querySelector("#book-a-service [data-testid=how-preview-progress]")';
+    const firstFill = `${customerProgress}.children[0].firstElementChild.firstElementChild.style.width`;
+    await waitFor(`parseFloat(${firstFill}) > 0 && parseFloat(${firstFill}) < 100`);
+    const browseScene = 'document.querySelector("#book-a-service [data-testid=how-phone]")';
+    assert.ok(await evaluate(`${browseScene}.textContent.includes("Find your laundry care") && ${browseScene}.textContent.includes("Neighborhood Laundry")`));
+    assert.ok(await evaluate(`${browseScene}.textContent.includes("Shop information") && ${browseScene}.textContent.includes("₱255.00 / load (up to 8 kg)")`));
+    await waitFor('document.querySelector("#book-a-service .how-it-works-step-title").textContent === "Book your laundry"');
+    assert.equal(await evaluate(firstFill), '100%');
+    await evaluate(`${customerProgress}.children[2].click()`);
+    await waitFor('document.querySelector("#book-a-service .how-it-works-step-title").textContent === "Track and receive"');
+    const customerRoute = 'document.querySelector("#book-a-service path[stroke-dasharray]").getAttribute("stroke-dashoffset")';
+    await waitFor(`Number(${customerRoute}) > 0`);
+    await waitFor(`${customerRoute} === "0"`);
+    await waitFor('document.querySelector("#book-a-service .how-it-works-step-title").textContent === "Choose a shop and service"');
+
+    for (const width of [320, 390]) {
+      await visit('/how-it-works', width, 'Laundry shop');
+      await assertHowTheme(themes[0], false);
+      await clickText('Laundry shop');
+      await assertHowTheme(themes[2], false);
+      assert.ok(await evaluate(`${how}.scrollWidth <= ${how}.clientWidth`), 'walkthrough fits narrow screens');
+      await assertHowTheme(themes[0]);
+    }
+    assert.deepEqual(errors, []);
+    await visit('/welcome', 390, 'Browse shops');
+    await clickText('Browse shops');
+    const stackPush = 'document.getAnimations().some(animation => animation.effect?.pseudoElement === "::view-transition-new(root)" && animation.effect.getKeyframes()[0].transform === "translateX(100%)")';
+    await waitFor(`location.pathname === "/shops" && ${stackPush}`);
+    await waitFor('!document.documentElement.dataset.walkthroughSlide');
+    await visit('/welcome', 1440, 'How it works');
+    const verticalOffset = testId => `new DOMMatrix(getComputedStyle(Array.from(document.querySelectorAll('[data-testid="${testId}"]')).find(node => node.getBoundingClientRect().height > 0)).transform).m42`;
+    const slidePlaying = offset => `document.getAnimations().some(animation => animation.effect?.pseudoElement === "::view-transition-new(root)" && animation.effect.getKeyframes()[0].transform === "translateY(${offset}%)" && animation.currentTime > 0) && document.getAnimations().some(animation => animation.animationName?.includes("walkthrough-header"))`;
+    await clickText('How it works');
+    await waitFor(slidePlaying(100));
+    await waitFor('location.pathname === "/how-it-works"');
+    assert.equal(await evaluate('getComputedStyle(document.querySelector(".how-it-works-brand")).viewTransitionName'), 'walkthrough-brand');
+    assert.equal(await evaluate('getComputedStyle(document.querySelector(".how-it-works-sign-in")).viewTransitionName'), 'walkthrough-sign-in');
+    await waitFor('!document.documentElement.dataset.walkthroughSlide');
+    await clickText('LabaRide');
+    await waitFor(slidePlaying(-100));
+    await waitFor('location.pathname === "/welcome"');
+    await waitFor('!document.documentElement.dataset.walkthroughSlide');
+    await evaluate('Array.from(document.querySelectorAll("[data-testid=welcome-hero] [role=button]")).find(button => button.innerText === "How it works" && button.getBoundingClientRect().width > 0).click()');
+    await waitFor('location.pathname === "/how-it-works"');
+    await waitFor('!document.documentElement.dataset.walkthroughSlide');
+    await evaluate('history.back()');
+    await waitFor(`location.pathname === "/welcome" && ${verticalOffset('welcome-transition')} < 0`);
+    await waitFor(`${verticalOffset('welcome-transition')} === 0`);
+    await clickText('Sign in');
+    await waitFor(`location.pathname === "/login" && ${stackPush}`);
+    await waitFor('document.body.innerText.includes("Welcome back.") && !document.documentElement.dataset.walkthroughSlide');
+    for (const [tab, label, location, expected] of [
+      ['Customer', 'Browse shops', '/shops', 'Browse shops'],
+      ['Laundry shop', 'Register a laundry shop', '/login?intent=shop', 'Create a shop owner account.'],
+      ['Rider', 'Apply as a rider', '/rider-signup', 'Create your rider account'],
+    ]) {
+      await visit('/how-it-works', 390, 'How it works');
+      await clickText(tab);
+      await clickText(label);
+      await waitFor(`location.pathname + location.search === ${JSON.stringify(location)}`);
+      if (location !== '/shops') await waitFor(`document.body.innerText.includes(${JSON.stringify(expected)})`);
+      assert.deepEqual(errors, []);
+    }
+    console.log('PASS welcome hero and How it works layout, role navigation, nine previews, reduced motion, and guest links');
     return;
   }
   if (brandTest) {
@@ -624,8 +938,18 @@ async function clickText(text) {
         if(width>=1100) {
           const tabs=await evaluate(`Array.from(document.querySelectorAll('[data-testid="shop-settings-tabs"] [role="tab"]')).filter(e=>e.checkVisibility()).map(e=>({top:e.getBoundingClientRect().top,selected:e.getAttribute('aria-selected')}))`);
           assert.equal(tabs.length,4);
-          assert.ok(tabs.every(tab=>Math.abs(tab.top-tabs[0].top)<2),'Settings tabs share a horizontal row');
+          assert.ok(tabs.every((tab, index) => index === 0 || tab.top > tabs[index - 1].top), 'Settings tabs stack vertically');
+          assert.ok(await evaluate(`(() => {
+            const frame = Array.from(document.querySelectorAll('[data-testid="desktop-shop-settings"]')).find(node => node.checkVisibility());
+            return frame.querySelector('[data-testid="shop-settings-tabs"]').getBoundingClientRect().right
+              < frame.querySelector('[data-testid="shop-settings-content"]').getBoundingClientRect().left;
+          })()`));
           assert.equal(tabs.filter(tab=>tab.selected==='true').length,1,'Exactly one settings tab is selected');
+          if (name === 'shop') assert.ok(await evaluate(`(() => {
+            const business = document.querySelector('[data-testid="shop-settings-business-column"]').getBoundingClientRect();
+            const photo = document.querySelector('[data-testid="shop-settings-photo-column"]').getBoundingClientRect();
+            return photo.left >= business.right && Math.abs(photo.top - business.top) < 2 && photo.width <= 340;
+          })()`));
           if(name==='account') {
             await waitFor(`document.querySelectorAll('[data-testid="compact-shop-documents"] [data-testid^="shop-document-"]').length===3`);
             assert.ok(await evaluate(`(()=>{const cards=Array.from(document.querySelectorAll('[data-testid="compact-shop-documents"] [data-testid^="shop-document-"]'));return cards.every(card=>Math.abs(card.getBoundingClientRect().top-cards[0].getBoundingClientRect().top)<2)})()`),'Verification documents share one compact row');
@@ -638,6 +962,19 @@ async function clickText(text) {
     }
     await visit('/shop/profile',1440,'Account Information');
     await clickText('Settings: Account Information'); await waitFor('document.body.innerText.includes("Personal information")');
+    const saveBar = 'document.querySelector("[data-testid=shop-settings-save-bar]")';
+    assert.equal(await evaluate(`!!${saveBar}`), false, 'Clean form has no save bar');
+    const nameField = `Array.from(document.querySelectorAll('input[aria-label="Name"]')).find(input => input.checkVisibility())`;
+    const originalName = await evaluate(`${nameField}.value`);
+    const namePoint = await evaluate(`(() => { const r = ${nameField}.getBoundingClientRect(); return { x: r.x + 12, y: r.y + r.height / 2 }; })()`);
+    await command('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...namePoint });
+    await command('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...namePoint });
+    await waitFor(`getComputedStyle(${nameField}.parentElement).boxShadow !== "none"`);
+    await input('Name','Discard this name');
+    await waitFor(`!!${saveBar}`);
+    await clickText('Discard');
+    await waitFor(`!${saveBar} && ${nameField}.value === ${JSON.stringify(originalName)}`);
+    assert.equal(settingsWrites.length, 0);
     assert.equal(await evaluate(`document.querySelector('input[aria-label="Email Address"]').readOnly`),true,'Email stays read-only');
     await evaluate(`document.querySelector('[data-testid="shop-document-DTIRegistration"] [role="button"]').click()`);
     await waitFor(`!!document.querySelector('[data-testid="shop-document-DTIRegistration"] img')`);
@@ -645,16 +982,40 @@ async function clickText(text) {
     await clickText('Close document'); await clickText('Hide private document');
     await input('Name','Updated Shop Owner'); await input('Contact Number','09998887777');
     await clickText('Save Changes'); await waitFor('document.body.innerText.includes("Profile updated")');
+    await waitFor(`!${saveBar}`);
     assert.equal(settingsWrites[0].endpoint,'/api/users/7');
     assert.equal(settingsWrites[0].body.name,'Updated Shop Owner');
     assert.equal(settingsWrites[0].body.phone,'09998887777');
     assert.equal(settingsWrites[0].body.email,undefined,'Read-only email is never submitted');
     await visit('/shop/profile/shop-details',1440,'Business information');
     await evaluate(`document.querySelector('[data-testid="compact-shop-address"]').scrollIntoView({block:'center'})`);
+    const pinMap = `document.querySelector('[data-testid="shop-address-pin-map"] [data-center]')`;
+    const pinStatus = `document.querySelector('[data-testid="shop-address-pin-status"]').textContent`;
+    const marker = `${pinMap}.querySelector('.shop-test-marker')`;
+    await waitFor(`!!${pinMap} && !!${marker}`);
+    assert.equal(await evaluate(`${pinMap}.dataset.wheelZoom`), 'true', 'Shop location map allows wheel zoom');
+    const originalCenter = await evaluate(`${pinMap}.dataset.center`);
+    const originalLatitude = await evaluate(`${marker}.dataset.latitude`);
+    const originalAddress = await evaluate(`document.querySelector('input[aria-label="Address line 1 *"]').value`);
+    await evaluate(`void ${pinMap}._leaflet_map.setView([13.625,123.198],17)`);
+    await evaluate(`void ${pinMap}._leaflet_map.fire("click",{latlng:{lat:13.628,lng:123.199}})`);
+    assert.equal(await evaluate(`${marker}.dataset.latitude`), originalLatitude);
+    assert.equal(await evaluate(`!!${saveBar}`), false, 'Browsing does not edit the pin');
+    await input('Address line 1 *', 'Updated entrance address');
+    await waitFor(`${pinStatus}.includes("Address changed")`);
+    await clickText('Edit pin');
+    await evaluate(`void ${pinMap}._leaflet_map.setView([13.626,123.197],17)`);
+    assert.equal(await evaluate(`${marker}.dataset.latitude`), originalLatitude, 'Dragging in edit mode leaves the pin in place');
+    await evaluate(`void ${pinMap}._leaflet_map.fire("click",{latlng:{lat:13.628,lng:123.199}})`);
+    await waitFor(`${marker}.dataset.latitude === "13.628" && !${pinMap}.hasAttribute("data-placing-pin")`);
+    await waitFor(`${pinStatus}.includes("Pin placed") && ${pinStatus}.includes("Updated entrance address")`);
+    await clickText('Discard');
+    await waitFor(`${pinMap}.dataset.center === ${JSON.stringify(originalCenter)} && ${pinStatus}.includes(${JSON.stringify(originalAddress)}) && !${saveBar}`);
     const addressShot=await command('Page.captureScreenshot',{format:'png'});
     fs.writeFileSync(path.join(artifacts,'shop-settings-address-1440.png'),Buffer.from(addressShot.data,'base64'));
     await input('Contact Number *','09111222333');
     await clickText('Save Changes'); await waitFor('document.body.innerText.includes("Shop details saved")');
+    await waitFor(`!${saveBar}`);
     assert.equal(settingsWrites[1].endpoint,'/api/shops/101');
     assert.equal(settingsWrites[1].body.contactNumber,'09111222333');
     await clickText('Settings: Security'); await waitFor('document.body.innerText.includes("Current Password")');
@@ -667,7 +1028,8 @@ async function clickText(text) {
     await clickText('Settings: Account Information'); await waitFor('document.body.innerText.includes("Personal information")');
     await clickText('Delete Account'); await waitFor('document.body.innerText.includes("Permanently delete your account")');
     await clickText('Cancel'); await waitFor('document.body.innerText.includes("Personal information")');
-    await clickText('Settings: Overview'); await waitFor('document.body.innerText.includes("Workspace & session")');
+    await evaluate(`Array.from(document.querySelectorAll('[aria-label="Settings: Overview"]')).find(tab => tab.checkVisibility()).click()`);
+    await waitFor('document.body.innerText.includes("Workspace & session")');
     await clickText('Logout'); await waitFor('!!document.querySelector("[role=dialog]")'); await clickText('Cancel');
     await clickText('Switch to User Mode'); await waitFor('location.pathname==="/profile"');
     assert.equal(settingsWrites.length,3,'Navigation and cancelled actions do not write data');
@@ -774,14 +1136,10 @@ async function clickText(text) {
     await waitFor('document.body.innerText.includes("Update ready estimate")');
     assert.equal(workflowWrites[0].estimatedReadyAt,'2026-10-23T06:00:00.000Z');
     await clickText('Start processing');
-    await waitFor('!!document.querySelector("[data-testid=app-dialog]")');
-    await clickText('Confirm');
     await waitFor('document.body.innerText.includes("Mark laundry ready")');
     assert.equal(workflowWrites[1].status,'Processing');
     assert.ok(await evaluate('document.body.innerText.includes("Processing started")'));
     await clickText('Mark laundry ready');
-    await waitFor('!!document.querySelector("[data-testid=app-dialog]")');
-    await clickText('Confirm');
     await waitFor('document.body.innerText.includes("Confirm delivered to customer")');
     assert.equal(workflowWrites[2].status,'Ready');
     await visit('/transaction-details?id=42',390,'Step 4 of 5');
@@ -1321,7 +1679,7 @@ async function clickText(text) {
     for (const width of [320,390,768,1440]) {
       await visit('/rider/jobs',width,'Rider dashboard',`rider-jobs-${width}`);
       assert.ok((await evaluate('document.body.innerText')).includes('Accept job'));
-      await clickText('Confirm delivery'); await waitFor('document.body.innerText.includes("6-digit handoff code")');
+      await clickText('Confirm delivery'); await waitFor('document.body.innerText.includes("Confirm delivery")');
       assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
       await clickText('Cancel');
       await visit('/rider/history',width,'Your delivery record');
@@ -1419,8 +1777,8 @@ async function clickText(text) {
       await clickText('Close service editor'); await waitFor(closed);
     }
     await visit('/shop/services',390,'Full Service','service-color-cards');
-    assert.equal(await evaluate('getComputedStyle(document.querySelector("[data-testid=service-card-1]")).backgroundColor'),'rgb(50, 16, 120)');
-    assert.equal(await evaluate('getComputedStyle(document.querySelector("[data-testid=service-card-2]")).backgroundColor'),'rgb(208, 193, 232)');
+    assert.equal(await evaluate('getComputedStyle(document.querySelector("[data-testid=service-accent-1]")).backgroundColor'),'rgb(50, 16, 120)');
+    assert.equal(await evaluate('getComputedStyle(document.querySelector("[data-testid=service-accent-2]")).backgroundColor'),'rgb(208, 193, 232)');
     await clickText('Add Service'); await waitFor(editor);
     async function input(label,value) {
       await evaluate(`(()=>{const e=document.querySelector('input[aria-label="'+${JSON.stringify(label)}+'"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
@@ -1436,7 +1794,7 @@ async function clickText(text) {
     await evaluate(`document.querySelector('[data-testid=service-editor-actions] [aria-label="Add Service"]').click()`);
     await waitFor(closed); await waitFor('!!document.querySelector("[data-testid=service-card-3]")');
     assert.deepEqual(serviceWrites[0].body,{serviceName:'Compact Test',price:255,packageKilos:8,washingMinutes:45,dryingMinutes:60,color:'#7EA8BE'});
-    assert.equal(await evaluate('getComputedStyle(document.querySelector("[data-testid=service-card-3]")).backgroundColor'),'rgb(126, 168, 190)');
+    assert.equal(await evaluate('getComputedStyle(document.querySelector("[data-testid=service-accent-3]")).backgroundColor'),'rgb(126, 168, 190)');
     await evaluate('document.querySelector("[data-testid=service-card-3] [aria-label=Edit]").click()');
     await waitFor(editor); await checkFit(false);
     assert.equal(await evaluate(`document.querySelector('input[aria-label="Service Name"]').value`),'Compact Test');
@@ -1477,11 +1835,13 @@ async function clickText(text) {
       assert.equal(await evaluate('getComputedStyle(document.querySelector("[data-testid=service-card-1]")).backgroundColor'),'rgb(255, 255, 255)','Desktop services use neutral cards');
       assert.equal(await evaluate('getComputedStyle(document.querySelector("[data-testid=service-accent-3]")).backgroundColor'),'rgb(92, 55, 76)','The saved service color is retained as an accent');
       assert.ok(await evaluate('document.querySelector("[data-testid=service-weight-pricing]").innerText.includes("4 kg – 9 kg")'),'Saved ranges remain visible');
+      assert.ok(await evaluate('document.querySelector("[data-testid=service-weight-pricing]").innerText.includes("₱102.00")'),'Checkout example applies the configured rate at 4 kg');
     }
     await evaluate('document.querySelector("[data-testid=service-card-3] [aria-label=Edit]").click()');
     await waitFor(editor); await checkFit(false);
     await input('Price per kilogram','36'); await clickText('Save Changes'); await waitFor(closed);
     assert.equal(serviceWrites.at(-1).body.price,36,'Desktop editing saves the same service payload');
+    await evaluate(`document.querySelector('[data-testid="service-card-3"] [aria-label^="More actions"]').click()`);
     await evaluate('document.querySelector("[data-testid=service-card-3] [aria-label=Delete]").click()');
     await waitFor('!!document.querySelector("[data-testid=app-dialog]")');
     await clickText('Cancel'); await waitFor('!document.querySelector("[data-testid=app-dialog]")');
@@ -1498,6 +1858,7 @@ async function clickText(text) {
     const dialogVisible = '!!document.querySelector("[data-testid=app-dialog]")';
     const dialogClosed = '!document.querySelector("[data-testid=app-dialog]")';
     async function openDelete() {
+      await evaluate(`document.querySelector('[aria-label^="More actions"][aria-expanded="false"]') && !document.querySelector('[aria-label="Delete"]') && document.querySelector('[aria-label^="More actions"][aria-expanded="false"]').click()`);
       await waitFor('Array.from(document.querySelectorAll("[role=button]")).some(e=>e.getAttribute("aria-label")==="Delete"&&e.getAttribute("aria-disabled")!=="true")');
       await evaluate(`(()=>{const e=Array.from(document.querySelectorAll('[role="button"]')).find(e=>e.getAttribute('aria-label')==='Delete');e.focus();e.click();})()`);
       await waitFor(dialogVisible);
@@ -1648,7 +2009,28 @@ async function clickText(text) {
   if (analyticsTest) {
     for (const width of [320,390,768,1440]) {
       await visit('/shop/home',width,'Popular services',width===390?'dashboard-analytics-phone':width===1440?'dashboard-analytics-desktop':undefined);
+      if (width === 390) {
+        const dashboardCount = 'document.querySelector(\'[aria-label="12"]\')';
+        const serviceBars = 'Array.from(document.querySelectorAll("[data-testid=dashboard-popular-services] [role=progressbar]"), el => el.firstElementChild.getBoundingClientRect().width)';
+        assert.deepEqual(await evaluate(serviceBars), [0, 0], 'Service bars wait until their card comes into view');
+        await waitFor(`${dashboardCount}?.textContent === "12"`);
+        await evaluate('document.querySelector("[data-testid=dashboard-popular-services]").scrollIntoView({block:"start"})');
+        await waitFor(`(() => { const [first, second] = ${serviceBars}; const track = document.querySelector("[data-testid=dashboard-popular-services] [role=progressbar]").getBoundingClientRect().width; return Math.abs(track - first) < 1 && Math.abs(track / 2 - second) < 1; })()`);
+        await evaluate('document.querySelector("[data-testid=dashboard-performance]").scrollIntoView({block:"start"})');
+        assert.equal(await evaluate(`${dashboardCount}?.textContent`), '12', 'Scrolling away keeps the completed count');
+      }
       assert.equal(await evaluate('document.querySelector("[data-testid=dashboard-chart-total]").innerText'), '12 orders');
+      if (width === 1440) {
+        const chart = 'document.querySelector("[data-testid=dashboard-line-chart]")';
+        const dot = `${chart}.querySelector('[id$="-draw-dot"]')`;
+        const line = `${chart}.querySelector('[id$="-draw-line"]')`;
+        const clip = `${chart}.querySelector('[id$="-draw-area"]')`;
+        await evaluate(`${chart}.scrollIntoView({block:"center"})`);
+        await waitFor(`getComputedStyle(${dot}).opacity === "1" && ${dot}.hasAttribute("transform") && !!${line}.style.strokeDasharray && Number(${clip}.getAttribute("width")) > 0`);
+        const revealed = await evaluate(`Number(${clip}.getAttribute("width"))`);
+        await waitFor(`Number(${clip}.getAttribute("width")) > ${revealed} && document.querySelector("[data-testid=dashboard-chart-readout]").textContent.includes("orders")`);
+        await waitFor(`getComputedStyle(${dot}).opacity === "0"`);
+      }
       await clickText('Show revenue graph');
       await waitFor('document.querySelector("[data-testid=dashboard-chart-total]").innerText.includes("645.00")');
       assert.equal(await evaluate('document.querySelectorAll("[data-testid=dashboard-line-chart] path[fill=none]").length'),1,'Only the selected metric has a line');
@@ -1674,46 +2056,72 @@ async function clickText(text) {
     await dateInput('Analytics start date','2020-01-01'); await dateInput('Analytics end date','2020-06-01');
     await clickText('Apply dates'); await waitFor('document.body.innerText.includes("Monthly totals")');
     assert.deepEqual(analyticsRequests.at(-1), { start: '2020-01-01', end: '2020-06-01' });
-    await clickText('3 Pending'); await waitFor('location.pathname==="/shop/transactions"&&!!document.querySelector("[data-testid=shop-order-42]")');
+    assert.equal(await evaluate('document.body.innerText.includes("Needs attention")'), false);
+    orders.push(...Array.from({ length: 5 }, (_, index) => ({
+      ...orders[0], id: 90 + index, userName: `Table customer ${index}`, totalAmount: 500 + index, orderReference: `LR-0482-719${index}`,
+      customerPhotoUrl: index >= 3 ? `/api/users/7/photo?v=${index === 4 ? 1 : 2}` : null,
+    })));
+    await visit('/shop/home',1440,'Showing 8 of 8 recent orders');
+    assert.equal(await evaluate(`!!document.querySelector('.recent-orders-footer nav, [data-order-row="42"]')`), false);
+    await waitFor(`document.querySelector('[data-order-row="94"] .recent-orders-avatar img')?.naturalWidth > 0`);
+    await waitFor(`document.querySelector('[data-order-row="93"] .recent-orders-avatar').textContent === "TC"`);
+    await evaluate('document.querySelector(".recent-orders-header [data-column=total] button").click()');
+    await waitFor('document.querySelector(".recent-orders-header [data-column=total]").getAttribute("aria-sort")==="descending"');
+    const totals = await evaluate('Array.from(document.querySelectorAll(".recent-orders-body [data-column=total]"), item => Number(item.textContent.slice(1)))');
+    assert.deepEqual(totals, [...totals].sort((a, b) => b - a));
+    await evaluate(`(()=>{ const input = document.querySelector(".recent-orders-search"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "LR-0482-7194"); input.dispatchEvent(new Event("input", {bubbles:true})); })()`);
+    await waitFor('document.querySelector(".recent-orders-body").innerText.includes("Table customer 4") && document.querySelectorAll("[data-order-row]").length===1');
+    await evaluate(`(()=>{ const input = document.querySelector(".recent-orders-search"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ""); input.dispatchEvent(new Event("input", {bubbles:true})); })()`);
+    await evaluate('document.querySelector(".recent-orders-chips button:last-child").click()');
+    await waitFor('document.querySelector(".recent-orders-footer").innerText.includes("Showing 1 of 8")');
+    await visit('/shop/home',390,'Showing 8 of 8 recent orders');
+    assert.equal(await evaluate('getComputedStyle(document.querySelector(".recent-orders-header [data-column=date]")).display'), 'none');
+    orders.splice(4);
     mode='empty'; await visit('/shop/home',390,'No completed services in this period.');
     assert.equal(await evaluate('document.querySelector("[data-testid=dashboard-chart-total]").innerText'),'0 orders');
     await clickText('Show revenue graph'); await waitFor('document.querySelector("[data-testid=dashboard-chart-total]").innerText.includes("0.00")');
     mode='error'; await visit('/shop/home',390,'Unable to load');
     assert.equal(await evaluate('!!document.querySelector("[data-testid=dashboard-performance]")'),false,'Errors never show invented chart data');
     assert.deepEqual(errors,[]);
-    console.log('PASS dashboard metric toggle, exact values, presets, custom validation, aggregation, workload links, empty and error states');
+    console.log('PASS dashboard metric toggle, exact values, presets, custom validation, aggregation, empty and error states');
     return;
   }
   if (manualTimersTest) {
-    for(const width of [320,390]) await visit('/shop/transactions/shop-transaction?id=42',width,'Start washing',`manual-timers-waiting-${width}`);
-    assert.equal(await evaluate('document.querySelector("[data-testid=order-step-content] [data-testid=processing-timer]").innerText.includes("0:00 · Time elapsed")'),false,'Old processing time starts no timer');
+    const openTimers = () => clickText('Optional wash and dry timers');
+    const timer = `document.querySelector('[aria-label="Optional wash and dry timers"]').parentElement.querySelector('[data-testid="processing-timer"]')`;
+    for(const width of [320,390]) await visit('/shop/transactions/shop-transaction?id=42',width,'Mark laundry ready',`manual-timers-waiting-${width}`);
+    assert.equal(await evaluate(`!!${timer}`),false,'Optional timers start collapsed');
+    await openTimers();
+    assert.equal(await evaluate(`${timer}.innerText.includes("0:00 · Time elapsed")`),false,'Old processing time starts no timer');
     assert.equal(await evaluate(`Array.from(document.querySelectorAll('[role=button]')).find(e=>e.innerText.trim()==='Start drying').getAttribute('aria-disabled')`),'true');
     assert.equal(manualTimerWrites.length,0);
     await clickText('Start washing');
     await waitFor(`!Array.from(document.querySelectorAll('[role=button]')).some(e=>e.innerText.trim()==='Start washing')`);
     assert.deepEqual(manualTimerWrites,[{phase:'washing'}]);
     assert.equal(orders[0].dryingStartedAt,null);
-    const initial=await evaluate('document.querySelector("[data-testid=order-step-content] [data-testid=processing-timer]").innerText');
-    await waitFor(`document.querySelector('[data-testid=order-step-content] [data-testid=processing-timer]').innerText!==${JSON.stringify(initial)}`,4000);
-    assert.ok(await evaluate('document.querySelector("[data-testid=order-step-content] [data-testid=processing-timer]").innerText.includes("Not started")'));
-    await visit('/shop/transactions/shop-transaction?id=42',390,'Start drying','manual-timers-washing-phone');
+    const initial=await evaluate(`${timer}.innerText`);
+    await waitFor(`${timer}.innerText!==${JSON.stringify(initial)}`,4000);
+    assert.ok(await evaluate(`${timer}.innerText.includes("Not started")`));
+    await visit('/shop/transactions/shop-transaction?id=42',390,'Mark laundry ready','manual-timers-washing-phone');
+    await openTimers();
     assert.equal(manualTimerWrites.length,1,'Reopening never restarts washing');
     orders[0].washingStartedAt=new Date(Date.now()-2*3600000).toISOString();
-    await visit('/shop/transactions/shop-transaction?id=42',390,'0:00 · Time elapsed');
+    await visit('/shop/transactions/shop-transaction?id=42',390,'Mark laundry ready');
+    await openTimers();
+    await waitFor('document.body.innerText.includes("0:00 · Time elapsed")');
     assert.equal(orders[0].dryingStartedAt,null,'Washing expiry never starts drying');
     await clickText('Start drying');
     await waitFor(`!Array.from(document.querySelectorAll('[role=button]')).some(e=>e.innerText.trim()==='Start drying')`);
     assert.deepEqual(manualTimerWrites,[{phase:'washing'},{phase:'drying'}]);
-    assert.ok(await evaluate('document.querySelector("[data-testid=order-step-content] [data-testid=processing-timer]").innerText.includes("Finished")'));
+    assert.ok(await evaluate(`${timer}.innerText.includes("Finished")`));
     assert.equal(orders[0].status,'Processing');
     await visit('/shop/transactions/shop-transaction?id=42',390,'Mark laundry ready','manual-timers-drying-phone');
     user.isShopOwner=false;
-    await visit('/transaction-details?id=42',390,'Wash & dry timers','manual-timers-customer-phone');
-    assert.ok(await evaluate('document.querySelector("[data-testid=order-step-content] [data-testid=processing-timer]").innerText.includes("remaining")'));
-    assert.equal(await evaluate(`Array.from(document.querySelectorAll('[role=button]')).some(e=>['Start washing','Start drying'].includes(e.innerText.trim()))`),false,'Customer sees read-only timers');
+    await visit('/transaction-details?id=42',390,'Processing','manual-timers-customer-phone');
+    assert.equal(await evaluate('!!document.querySelector("[data-testid=processing-timer]")'),false,'Machine timers stay in shop mode');
     assert.equal(manualTimerWrites.length,2);
     assert.deepEqual(errors,[]);
-    console.log('PASS manual timers: independent owner starts, old timestamps ignored, countdown, reload, no automatic drying, customer read-only and mobile layouts');
+    console.log('PASS optional shop timers: independent starts, countdown, reload, no automatic drying, and mobile layouts');
     return;
   }
   if (originalOrderStepsTest) {
@@ -1727,16 +2135,18 @@ async function clickText(text) {
     await visit('/shop/transactions/shop-transaction?id=42',390,'Accept order');
     await clickText('Order step 5: Complete'); assert.equal(workflowWrites.length,0);
     await clickText('Back to current step');
-    await evaluate(`(()=>{const e=document.querySelector('[aria-label="Acceptance explanation (required)"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'We can accept this order today.');e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-    for (const [button, expected] of [['Accept order','Confirm laundry received'],['Confirm laundry received','Start processing'],['Start processing','Mark laundry ready'],['Mark laundry ready','Confirm delivered to customer'],['Confirm delivered to customer','Order complete']]) {
-      await clickText(button); await clickText('Confirm'); await waitFor(`document.body.innerText.includes(${JSON.stringify(expected)})`);
+    for (const [button, expected] of [['Accept order','Confirm laundry received'],['Receive and start processing','Mark laundry ready'],['Mark laundry ready','Confirm delivered to customer'],['Confirm delivered to customer','Order complete']]) {
+      await clickText(button); await waitFor(`document.body.innerText.includes(${JSON.stringify(expected)})`);
     }
-    assert.deepEqual(workflowWrites.map(body=>body.status),['Accepted','Queued','Processing','Ready','Completed']);
+    assert.deepEqual(workflowWrites.map(body=>body.status),['Accepted','Processing','Ready','Completed']);
+    assert.equal(workflowWrites[1].receiveAndStart,true);
+    assert.equal(orders[0].receivedAt, orders[0].processingStartedAt);
     assert.ok(workflowWrites.every(body=>!body.action),'Status updates retain the original endpoint and payload');
     orders[0].status='Processing';
     for (const width of [320,390,768,1440]) {
       await visit('/shop/transactions/shop-transaction?id=42',width,'Mark laundry ready',`original-order-processing-${width}`);
-      assert.ok(await evaluate('document.body.innerText.includes("Cash on Delivery")'),'Payment method is visible without expanding a card');
+      await clickText('Payment information');
+      await waitFor('document.body.innerText.includes("Cash on Delivery")');
     }
     await clickText('Ready time estimate');
     await waitFor(`!!document.querySelector('[aria-label="Ready date"]')`);
@@ -1747,7 +2157,7 @@ async function clickText(text) {
       orders[0].status=status;
       if(status==='Cancelled') Object.assign(orders[0],{receivedAt:null,processingStartedAt:null,readyAt:null,completedAt:null});
       await visit('/transaction-details?id=42',390,`Step ${step} of 5`,status==='Processing'?'original-order-customer-phone':undefined);
-      if(status==='Processing') assert.equal(await evaluate('document.querySelectorAll("[data-testid=processing-timer]").length'),1);
+      if(status==='Processing') assert.equal(await evaluate('document.querySelectorAll("[data-testid=processing-timer]").length'),0);
       if(status==='Pending') assert.ok(await evaluate('document.body.innerText.includes("Cancel Order")'));
       if(status==='Completed') assert.ok(await evaluate('document.body.innerText.includes("Order Again")'));
     }
@@ -1757,8 +2167,9 @@ async function clickText(text) {
   }
   if (orderStepsTest) {
     for (const width of [320,390,768,1440]) {
-      await visit('/shop/transactions/shop-transaction?id=42',width,'Start washing',`order-steps-received-${width}`);
-      assert.ok(await evaluate('document.body.innerText.toLowerCase().includes("pickup & delivery address")'),'Address is visible without expanding a card');
+      await visit('/shop/transactions/shop-transaction?id=42',width,'Start processing',`order-steps-received-${width}`);
+      await clickText('Order information');
+      await waitFor('document.body.innerText.toLowerCase().includes("pickup & delivery address")');
       const cards = await evaluate(`Array.from(document.querySelector('[data-testid="order-bento-grid"]').children).map(e=>({x:e.getBoundingClientRect().x,y:e.getBoundingClientRect().y}))`);
       assert.equal(Math.abs(cards[0].y-cards[1].y)<2,width>=768,'Bento cards stack on phones and share a row on larger screens');
       await evaluate(`document.querySelectorAll('[data-testid="order-bento-grid"]')[1].scrollIntoView({block:'start'})`);
@@ -1783,18 +2194,14 @@ async function clickText(text) {
     assert.equal(await evaluate(`document.querySelector('[aria-label="Measured weight (kg)"]').value`),'7.2','Collapsing preserves unsaved input');
     await clickText('Order step 1: Booking'); await clickText('Back to current step');
     assert.equal(await evaluate(`document.querySelector('[aria-label="Measured weight (kg)"]').value`),'7.2','Reviewing a step preserves unsaved input');
-    await clickText('Start washing'); await clickText('Continue');
+    await clickText('Start processing');
     await waitFor('document.querySelector("[data-testid=order-step-content]").innerText.includes("Step 3 of 5")');
     assert.equal(workflowWrites.length,1);
-    assert.ok(await evaluate('document.querySelector("[data-testid=order-step-content]").innerText.includes("Wash & dry timers")'));
-    await visit('/shop/transactions/shop-transaction?id=42',390,'Start drying','order-steps-processing-phone');
-    await clickText('Start drying'); await clickText('Continue'); await waitFor('document.body.innerText.includes("Start folding")');
-    await clickText('Start folding'); await clickText('Continue'); await waitFor('document.body.innerText.includes("Mark laundry ready")');
-    await clickText('Mark laundry ready'); await clickText('Continue'); await waitFor('document.querySelector("[data-testid=order-step-content]").innerText.includes("Step 4 of 5")');
-    await clickText('Handoff confirmation'); await waitFor('document.body.innerText.includes("234567")');
-    const expandHistory = await evaluate(`Array.from(document.querySelectorAll('[role="button"]')).find(e=>/^View all [0-9]+ updates$/.test(e.innerText.trim()))?.innerText`);
-    if(expandHistory) await clickText(expandHistory);
-    assert.ok(await evaluate('document.body.innerText.includes("Laundry Received")'));
+    await visit('/shop/transactions/shop-transaction?id=42',390,'Mark laundry ready','order-steps-processing-phone');
+    assert.equal(await evaluate('document.body.innerText.includes("Start drying")'),false);
+    await clickText('Mark laundry ready'); await waitFor('document.querySelector("[data-testid=order-step-content]").innerText.includes("Step 4 of 5")');
+    assert.deepEqual(workflowWrites.map(write=>write.action),['startProcessing','ready']);
+    assert.ok(await evaluate('document.body.innerText.includes("Awaiting rider pickup")'));
     user.isShopOwner=false; orders[0].workflowStatus='Delivered';
     await visit('/order/tracking/42',390,'Confirm receipt','order-steps-customer-return');
     await clickText('Confirm receipt'); await clickText('Continue');
@@ -1825,13 +2232,14 @@ async function clickText(text) {
     await visit('/shop/transactions/shop-live-operations',320,'Wash & dry timers','processing-timers-small-phone');
     await visit('/shop/transactions',390,'Wash & dry timers');
     user.isShopOwner = false;
-    await visit('/activities',390,'Wash & dry timers','processing-timers-customer');
+    orders[1].estimatedReadyAt = new Date(Date.now() + 60 * 60000).toISOString();
+    await visit('/activities',390,'Your laundry is being processed','processing-timers-customer');
     await waitFor('!!document.querySelector("[data-testid=customer-live-updates]")');
-    assert.ok(await evaluate('document.querySelector("[data-testid=customer-live-updates]").innerText.includes("Washing your laundry")'));
-    assert.ok(await evaluate('document.querySelector("[data-testid=customer-live-updates]").innerText.includes("Drying your laundry")'));
+    assert.ok(await evaluate('document.querySelector("[data-testid=customer-live-updates]").innerText.includes("Estimated ready")'));
+    assert.equal(await evaluate('!!document.querySelector("[data-testid=processing-timer]")'),false);
     await clickText('Minimize live updates');
     await waitFor('!document.querySelector("[data-testid=live-updates-content]")');
-    assert.ok(await evaluate('!!document.querySelector("[data-testid=live-progress-ring]")'));
+    assert.ok(await evaluate('!!document.querySelector("[data-testid=live-processing-icon]")'));
     assert.ok(await evaluate('!!document.querySelector("[data-testid=customer-live-updates]")'));
     await clickText('Expand live updates');
     await waitFor('!!document.querySelector("[data-testid=live-updates-content]")');
@@ -1839,28 +2247,23 @@ async function clickText(text) {
     await waitFor('location.pathname.includes("/order/tracking/43")');
     await visit('/activities',320,'Live laundry updates');
     assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true,'Live updates fits a narrow phone');
-    await visit('/activities',390,'Wash & dry timers');
+    await visit('/activities',390,'Your laundry is being processed');
     await clickText(`View order 43 from ${shops[0].shopName}`);
-    await waitFor('document.body.innerText.includes("Step 3 of 5")&&!!document.querySelector("[data-testid=processing-timer]")');
-    assert.ok(await evaluate('Array.from(document.querySelectorAll("[data-testid=processing-timer]")).filter(e=>e.getBoundingClientRect().width>0).some(e=>e.innerText.includes("Not started"))'));
-    orders[1].workflowStatus = null;
-    await visit('/activities',390,'Not started');
-    assert.ok(!(await evaluate('document.querySelector("[data-testid=customer-live-updates]").innerText')).includes('Order #43'),'Unstarted laundry is excluded from live activities');
-    // Expiry is an indicator; it must never write an order transition.
-    orders[1].workflowStatus = 'Washing';
+    await waitFor('document.body.innerText.includes("Step 3 of 5")&&document.body.innerText.includes("Estimated ready")');
+    orders[1].workflowStatus = 'Processing';
     orders[1].processingStartedAt = new Date(Date.now() - 60 * 60000).toISOString();
-    await visit('/activities',390,'Time elapsed');
-    assert.equal(orders[1].workflowStatus,'Washing');
+    await visit('/activities',390,'Your laundry is being processed');
+    assert.equal(orders[1].workflowStatus,'Processing');
     assert.equal(workflowWrites.length,0);
     orders[0].workflowStatus='Folding'; orders[0].washingMinutes=null; orders[0].dryingMinutes=null;
     orders[1].workflowStatus='ReadyForCollection';
-    await visit('/activities',390,'Your laundry is being folded');
+    await visit('/activities',390,'Your laundry is being processed');
     assert.ok(!(await evaluate('document.querySelector("[data-testid=customer-live-updates]").innerText')).includes('remaining'));
     assert.equal(await evaluate('document.querySelectorAll("[data-testid^=live-countdown-]").length'),0);
     await clickText('Minimize live updates');
-    await waitFor('!!document.querySelector("[data-testid=live-folding-icon]")');
+    await waitFor('!!document.querySelector("[data-testid=live-processing-icon]")');
     assert.equal(await evaluate('!!document.querySelector("[data-testid=live-progress-ring]")'),false);
-    assert.ok(await evaluate('document.querySelector("[data-testid=customer-live-updates]").innerText.includes("Your laundry is being folded")'));
+    assert.ok(await evaluate('document.querySelector("[data-testid=customer-live-updates]").innerText.includes("Your laundry is being processed")'));
     await clickText('Expand live updates');
     await clickText('View live order 42');
     await waitFor('location.pathname.includes("/order/tracking/42")');
@@ -1906,20 +2309,25 @@ async function clickText(text) {
     user.isShopOwner=false;
     orders[0].workflowStatus='OutForDelivery';
     await visit('/activities',390,'Laundry out for delivery');
-    orders[0].workflowStatus='Completed'; orders[1].workflowStatus='ReadyForCollection';
+    orders[0].status='Completed'; orders[0].workflowStatus='Completed';
+    orders[1].status='Ready'; orders[1].workflowStatus='ReadyForCollection';
     await visit('/activities',390,'Active Orders');
     assert.equal(await evaluate('document.querySelectorAll("[data-testid=processing-timer]").length'),0);
     assert.equal(await evaluate('!!document.querySelector("[data-testid=customer-live-updates]")'),false);
     assert.deepEqual(errors,[]);
-    console.log('PASS processing timers for shop and customer, ticking, actual phase starts, compact mode, legacy estimates, expiry and ready');
+    console.log('PASS shop timers, customer processing and estimates, and return delivery updates');
     return;
   }
   if (liveOperationsTest) {
     await visit('/shop/home',1440,'Recent orders');
     await clickText('Expand Orders');
     await waitFor('!!document.querySelector("[data-testid=orders-submenu]")');
+    const menuHeight = 'document.querySelector("[data-testid=orders-submenu-reveal]").getBoundingClientRect().height';
+    await waitFor(`${menuHeight} > 0`);
+    await waitFor('new DOMMatrix(getComputedStyle(document.querySelector("[data-testid=orders-submenu-chevron]")).transform).b > 0.999');
     await clickText('Collapse Orders');
     await waitFor('!document.querySelector("[data-testid=orders-submenu]")');
+    await waitFor(`${menuHeight} === 0`);
     await clickText('Expand Orders');
     await clickText('Live operations');
     await waitFor('location.pathname==="/shop/operations"&&!!document.querySelector("[data-testid=live-operations-board]")');
@@ -1993,6 +2401,36 @@ async function clickText(text) {
       await evaluate(`document.querySelector('[aria-label="Compact live operations"]').click()`);
     }
     // Refreshed server state moves the same card and removes completed work.
+    await evaluate(`document.querySelector('.live-kanban-switch button:last-child').click()`);
+    await waitFor('!!document.querySelector(".live-kanban-columns.is-list")');
+    await evaluate(`document.querySelector('.live-kanban-switch button:first-child').click()`);
+    async function setProcessingLimit(value) {
+      await evaluate(`(() => { const input = document.querySelector('.live-kanban-limit input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    }
+    await setProcessingLimit('2');
+    await clickText('Start processing');
+    await waitFor('document.body.innerText.includes("Processing is at its board limit of 2.")');
+    assert.equal(workflowWrites.length, 0);
+    await setProcessingLimit('3');
+    await evaluate(`document.querySelector('[data-testid="live-order-52"]').scrollIntoView({ block: 'center' })`);
+    const dragStart = await evaluate(`(() => { const rect = document.querySelector('[data-testid="live-order-52"]').getBoundingClientRect(); return { x: rect.left + 24, y: rect.top + 24 }; })()`);
+    const dropPoint = await evaluate(`(() => { const rect = document.querySelector('[data-testid="live-stage-processing"]').getBoundingClientRect(); return { x: rect.left + 35, y: rect.top + 35 }; })()`);
+    await command('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1, ...dragStart });
+    await command('Input.dispatchMouseEvent', { type: 'mouseMoved', button: 'none', buttons: 1, x: dragStart.x + 12, y: dragStart.y });
+    await waitFor(`!!document.querySelector('[data-live-card="52"][data-dragging]')`);
+    assert.equal(await evaluate('!!document.querySelector(".live-kanban-ghost")'), true);
+    const beforePreview = await evaluate(`document.querySelector('[data-live-card="53"]').offsetTop`);
+    await command('Input.dispatchMouseEvent', { type: 'mouseMoved', button: 'none', buttons: 1, ...dropPoint });
+    await waitFor(`!!document.querySelector('[data-testid="live-stage-processing"] [data-live-drop-preview]') && !!document.querySelector('[data-live-card="52"][data-preview-away]')`);
+    assert.ok(await evaluate(`document.querySelector('[data-live-card="53"]').offsetTop`) > beforePreview, 'Existing cards make space for the preview');
+    assert.equal(workflowWrites.length, 0);
+    await command('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', buttons: 0, ...dropPoint });
+    await waitFor('!!document.querySelector("[data-testid=app-dialog]")');
+    assert.equal(await evaluate('!!document.querySelector(".live-kanban-ghost, [data-live-drop-preview]")'), false);
+    assert.equal(workflowWrites.length, 0);
+    await clickText('Start processing');
+    await waitFor('!!document.querySelector("[data-testid=live-stage-processing] [data-testid=live-order-52]")');
+    assert.equal(workflowWrites.length, 1);
     orders[0].status = 'Queued';
     orders.find(order => order.id===55).workflowStatus = 'Completed';
     await clickText('Refresh live operations');
@@ -2010,7 +2448,7 @@ async function clickText(text) {
     await visit('/shop/transactions',390,'Your laundry orders');
     const ids = () => evaluate('Array.from(document.querySelectorAll("[data-testid^=shop-order-]")).map(e=>e.getAttribute("data-testid"))');
     assert.equal((await ids()).length,5,'Orders are paginated');
-    await clickText('Next'); await waitFor('document.body.innerText.includes("Page 2 of 2")');
+    await clickText('Page 2'); await waitFor('document.body.innerText.includes("Showing 6–8 of 8")');
     assert.equal((await ids()).length,3);
     await clickText('Filter Ready'); await waitFor('!!document.querySelector("[data-testid=shop-order-55]")');
     assert.equal((await ids()).length,2,'Ready includes orders out for delivery');
@@ -2025,7 +2463,27 @@ async function clickText(text) {
     await visit('/shop/transactions',390,'Your laundry orders');
     await clickText('Newest first'); await waitFor('document.body.innerText.includes("Oldest first")');
     assert.equal((await ids())[0],'shop-order-50','Oldest sort is chronological');
-    for (const width of [320,390,768,1440]) await visit('/shop/transactions',width,'Your laundry orders',width===390?'shop-orders-phone':width===1440?'shop-orders-desktop':undefined);
+    for (const width of [320,390,768,1440]) {
+      await visit('/shop/transactions',width,'Your laundry orders',width===390?'shop-orders-phone':width===1440?'shop-orders-desktop':undefined);
+      const table = await evaluate(`(() => {
+        const card = document.querySelector('.shop-orders-table');
+        const header = card.querySelector('.recent-orders-header');
+        const row = card.querySelector('.recent-orders-body .recent-orders-row');
+        return { compact: getComputedStyle(header).display === 'none', fits: row.scrollWidth <= card.clientWidth,
+          hasAvatar: !!row.querySelector('.recent-orders-avatar'), hasSchedule: getComputedStyle(row.querySelector('[data-column="schedule"]')).display !== 'none' };
+      })()`);
+      assert.deepEqual(table, { compact: width < 1440, fits: true, hasAvatar: true, hasSchedule: true });
+    }
+    await evaluate('document.querySelector(".shop-orders-table [data-column=total] button").click()');
+    await waitFor('document.querySelector(".shop-orders-table [data-column=total]").getAttribute("aria-sort") === "descending"');
+    await evaluate('document.querySelector(".shop-orders-table [data-column=total] button").click()');
+    await waitFor('document.querySelector(".shop-orders-table [data-column=total]").getAttribute("aria-sort") === "ascending"');
+    await evaluate('document.querySelector(".shop-orders-table [data-column=id] button").click()');
+    await waitFor('Array.from(document.querySelectorAll(".shop-orders-table [data-order-row]")).some(row => row.getAnimations().some(animation => animation.effect.getTiming().duration === 587))');
+    await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await evaluate('document.querySelector(".shop-orders-table [data-column=id] button").click()');
+    await waitFor('document.querySelector(".shop-orders-table [data-column=id]").getAttribute("aria-sort") === "ascending"');
+    assert.equal(await evaluate('Array.from(document.querySelectorAll(".shop-orders-table [data-order-row]")).some(row => row.getAnimations().length > 0)'), false);
     assert.deepEqual(errors,[]);
     console.log('PASS merged Orders workflow status, pagination, sort, legacy filters and responsive layouts');
     return;
@@ -2084,3 +2542,4 @@ async function clickText(text) {
   try { if(socket?.readyState===1) socket.send(JSON.stringify({ id: ++nextId, method: 'Browser.close' })); } catch {}
   socket?.close(); browser?.kill(); server.closeAllConnections(); server.close();
 });
+

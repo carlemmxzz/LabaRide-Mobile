@@ -7,7 +7,7 @@ import { AuthRequest } from '../middleware/auth.middleware';
 import { sendSuccess } from '../utils/response';
 import { AUTOMATIC_DISPATCH_ENABLED, collectionPoint, changeState, dispatchPoint, dispatchStage, expireOffers, fail, jobTransitions, lockOrder, openAssignments, partnerTransitions, recommendRiders, recordEvent } from '../services/dispatch.service';
 import { priceOrder } from '../utils/order-pricing';
-import { withProcessingTiming } from '../utils/processing-timing';
+import { processingWorkflowStatuses, withProcessingTiming } from '../utils/processing-timing';
 import { jobRouteEndpoints } from '../utils/job-route';
 import { handoffState } from '../services/handoff.service';
 import { clearedRiderLocation } from '../services/rider-tracking.service';
@@ -27,7 +27,7 @@ async function requireCompletionPhoto(tx: Prisma.TransactionClient, job: { id: n
 }
 function emit(req: AuthRequest) { (req.app.get('io') as Server | undefined)?.emit('operations_update', {}); }
 const riderSelect = { id: true, name: true, email: true, phone: true } as const;
-const orderInclude = { weightEvidence: { orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }], select: { id: true, kilos: true, totalAmount: true, note: true, createdAt: true, actor: { select: { name: true } } } }, shop: { include: { services: true, kiloPrices: true } }, assignments: { select: { id: true, transactionId: true, riderId: true, stage: true, resumeStatus: true, status: true, expiresAt: true, createdAt: true, updatedAt: true, rider: { select: { id: true, name: true, phone: true, photo: { select: { updatedAt: true } } } } } }, events: { orderBy: { createdAt: 'asc' as const }, include: { actor: { select: { name: true } } } } };
+const orderInclude = { weightEvidence: { orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }], select: { id: true, kilos: true, totalAmount: true, note: true, createdAt: true, actor: { select: { name: true } } } }, shop: { include: { services: true, kiloPrices: true } }, assignments: { select: { id: true, transactionId: true, riderId: true, stage: true, resumeStatus: true, status: true, expiresAt: true, createdAt: true, updatedAt: true, rider: { select: { id: true, name: true, phone: true, riderProfile: { select: { riderReference: true } }, photo: { select: { updatedAt: true } } } } } }, events: { orderBy: { createdAt: 'asc' as const }, include: { actor: { select: { name: true } } } } };
 
 export class DeliveryController {
   static async routePreview(req: AuthRequest, res: Response, next: NextFunction) {
@@ -58,7 +58,7 @@ export class DeliveryController {
       // serialize the public preview so private address fields never leave the API.
       const orders = rider.online ? await prisma.transaction.findMany({
         where: { workflowStatus: { in: claimableStatuses }, shop: { approvalStatus: 'Approved' }, assignments: { none: { status: { in: openAssignments } } } },
-        select: { id: true, workflowStatus: true, workflowVersion: true, serviceName: true, kiloAmount: true, deliveryPricing: true, scheduledDate: true, scheduledTime: true, requestedPickupAt: true, collectionMethod: true, collectionAddress: true, createdAt: true, city: true, state_province: true, latitude: true, longitude: true, shop: { select: { shopName: true, city: true, state_province: true, latitude: true, longitude: true } } },
+        select: { id: true, orderReference: true, workflowStatus: true, workflowVersion: true, serviceName: true, kiloAmount: true, deliveryPricing: true, scheduledDate: true, scheduledTime: true, requestedPickupAt: true, collectionMethod: true, collectionAddress: true, createdAt: true, city: true, state_province: true, latitude: true, longitude: true, shop: { select: { shopName: true, city: true, state_province: true, latitude: true, longitude: true } } },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 100,
       }) : [];
       const area = (value: { city: string | null; state_province: string | null }) => [value.city, value.state_province].filter(Boolean).join(', ') || 'Area not provided';
@@ -66,7 +66,7 @@ export class DeliveryController {
         const stage = order.workflowStatus === 'PickupQueued' ? 'Pickup' : 'Delivery';
         const customer = collectionPoint(order);
         const distance = dispatchDistance(from, dispatchPoint(stage === 'Pickup' ? customer : order.shop));
-        return { id: order.id, stage, earnings: stageEarnings(order.deliveryPricing, stage), workflowVersion: order.workflowVersion, serviceName: order.serviceName, kilos: order.kiloAmount, scheduledDate: order.scheduledDate, scheduledTime: order.scheduledTime, requestedPickupAt: order.requestedPickupAt, createdAt: order.createdAt,
+        return { id: order.id, orderReference: order.orderReference, stage, earnings: stageEarnings(order.deliveryPricing, stage), workflowVersion: order.workflowVersion, serviceName: order.serviceName, kilos: order.kiloAmount, scheduledDate: order.scheduledDate, scheduledTime: order.scheduledTime, requestedPickupAt: order.requestedPickupAt, createdAt: order.createdAt,
           shopName: order.shop.shopName, pickupArea: area(stage === 'Pickup' ? customer : order.shop), dropoffArea: area(stage === 'Pickup' ? order.shop : order), distanceKm: distance == null ? null : Math.round(distance * 10) / 10 };
       }) });
     } catch (error) { next(error); }
@@ -185,7 +185,7 @@ export class DeliveryController {
       return sendSuccess(res, { rider, jobs: jobs.map(({ transaction: order, liveLatitude, liveLongitude, liveAccuracy, locationCapturedAt, locationReceivedAt, locationSharing, locationSession, ...job }) => {
         const contactAllowed = job.status === 'Accepted';
         const customer = job.stage === 'Pickup' ? collectionPoint(order) : order;
-        return { ...job, earnings: ['Offered', 'Accepted', 'Completed'].includes(job.status) ? stageEarnings(order.deliveryPricing, job.stage) : 0, order: { id: order.id, version: order.workflowVersion, status: order.workflowStatus, serviceName: order.serviceName, kiloAmount: order.kiloAmount,
+        return { ...job, earnings: ['Offered', 'Accepted', 'Completed'].includes(job.status) ? stageEarnings(order.deliveryPricing, job.stage) : 0, order: { id: order.id, orderReference: order.orderReference, version: order.workflowVersion, status: order.workflowStatus, serviceName: order.serviceName, kiloAmount: order.kiloAmount,
           scheduledDate: order.scheduledDate, scheduledTime: order.scheduledTime, requestedPickupAt: job.stage === 'Pickup' ? order.requestedPickupAt : null, totalAmount: contactAllowed ? order.totalAmount : undefined,
           paymentMethod: contactAllowed ? order.paymentMethod : undefined,
           handoff: contactAllowed ? handoffState(order, order.events) : undefined,
@@ -376,10 +376,10 @@ export class DeliveryController {
           if (!partner) fail('Only this laundry partner can confirm a booking', 403);
           if (order.workflowStatus !== 'BookingPending') fail('Only pending bookings can be confirmed');
           to = order.collectionMethod === 'Dropoff' ? 'AtPartner' : 'PickupQueued';
-        } else if (partnerTransitions[body.action]) {
+        } else if (Object.hasOwn(partnerTransitions, body.action)) {
           if (!partner) fail('Only this laundry partner can update laundry progress', 403);
           const transition = partnerTransitions[body.action];
-          if (order.workflowStatus !== transition.from) fail('Complete the previous laundry stage first');
+          if (![transition.from].flat().includes(order.workflowStatus!)) fail('Complete the previous laundry stage first');
           to = body.action === 'ready' && order.deliveryType === 'Pickup' ? 'ReadyForCollection' : transition.to;
         } else if (body.action === 'completeCollection') {
           if (!partner) fail('Only this laundry partner can confirm collection', 403);
@@ -387,7 +387,7 @@ export class DeliveryController {
           to = 'Completed';
         } else if (body.action === 'updateEstimate') {
           if (!partner) fail('Only this laundry partner can update the ready estimate', 403);
-          if (!['LaundryReceived', 'Washing', 'Drying', 'Folding'].includes(order.workflowStatus!)) fail('Receive the laundry before estimating its ready time');
+          if (!['LaundryReceived', ...processingWorkflowStatuses].includes(order.workflowStatus!)) fail('Receive the laundry before estimating its ready time');
           if (!body.estimatedReadyAt || Date.parse(body.estimatedReadyAt) <= Date.now()) fail('Choose a future ready date and time', 400);
           if (order.estimatedReadyAt && !body.note) fail('Explain the revised ready estimate', 400);
           await tx.transaction.update({ where: { id }, data: { estimatedReadyAt: new Date(body.estimatedReadyAt), estimateUpdatedAt: new Date(), estimateReason: body.note || null, workflowVersion: { increment: 1 } } });
@@ -421,7 +421,7 @@ export class DeliveryController {
           return;
         } else if (body.action === 'updateWeight') {
           if (!partner) fail('Only this laundry partner can update weight', 403);
-          if (!['LaundryReceived', 'Washing', 'Drying', 'Folding'].includes(order.workflowStatus!) || !body.kilos || !body.note) fail('Enter the measured weight and explain the change during processing');
+          if (!['LaundryReceived', ...processingWorkflowStatuses].includes(order.workflowStatus!) || !body.kilos || !body.note) fail('Enter the measured weight and explain the change during processing');
           if (Number(body.kilos.toFixed(2)) !== body.kilos) fail('Weight supports up to two decimal places', 400);
           const priced = priceOrder({ kilos: body.kilos, serviceName: order.serviceName, services: await tx.shopService.findMany({ where: { shopId: order.shopId } }), ranges: await tx.kiloPrice.findMany({ where: { shopId: order.shopId } }), deliveryType: order.deliveryType, confirmedDeliveryFee: order.deliveryFee });
           if ('error' in priced && priced.error) fail(priced.error);
@@ -433,7 +433,8 @@ export class DeliveryController {
           const transition = jobTransitions[body.action];
           if (!req.user!.isRider || !job || !transition || job.stage !== transition.stage) fail('Only the assigned rider can perform this action', 403);
           if (order.workflowStatus !== transition.from) fail('Complete the previous delivery step first');
-          if (transition.proof && body.code !== order[transition.proof]) fail('The confirmation code is incorrect', 400);
+          // Destination photos provide an auditable handoff record; no one needs to
+          // exchange a confirmation code to advance a rider trip.
           if (transition.done) {
             await requireCompletionPhoto(tx, job, id);
             await tx.deliveryAssignment.update({ where: { id: job.id }, data: { status: 'Completed', completedAt: new Date(), ...clearedRiderLocation } });

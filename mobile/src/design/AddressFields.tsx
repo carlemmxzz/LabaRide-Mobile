@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import * as Location from "expo-location";
 import { View } from "react-native";
+import { LocateFixed, MapPin } from "lucide-react-native";
 import { Button, Choice, Field, Section, Txt, usePalette, styles } from "./ui";
 import LaundryMap from "./LaundryMap";
 import { coordinates } from "./discovery";
@@ -33,6 +34,9 @@ export function AddressFields({ values, setValues, requirePin = false, columns =
 }) {
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
+  const [editingPin, setEditingPin] = useState(false);
+  const [recenterKey, setRecenterKey] = useState(0);
+  const palette = usePalette();
   const point = coordinates(values);
   const locationRequest = useRef(0);
   useEffect(() => () => { ++locationRequest.current; }, []);
@@ -40,7 +44,7 @@ export function AddressFields({ values, setValues, requirePin = false, columns =
     const changesLocation = key !== 'address_line_2' && text.trim().toLowerCase() !== (values[key] || '').trim().toLowerCase();
     if (changesLocation) {
       ++locationRequest.current; setLocating(false);
-      if (point) setLocationError('Your address changed. Move the pin to the new address before saving. If you only corrected the text, confirm that the existing pin still matches.');
+      if (point && columns !== 2) setLocationError('Your address changed. Move the pin to the new address before saving. If you only corrected the text, confirm that the existing pin still matches.');
     }
     setValues(current => ({ ...current, [key]: text,
       ...(changesLocation && point ? { pinNeedsConfirmation: 'true' } : {}),
@@ -57,6 +61,10 @@ export function AddressFields({ values, setValues, requirePin = false, columns =
       longitude: String(coordinate.longitude),
       pinNeedsConfirmation: 'false',
     }));
+    if (columns === 2) {
+      setEditingPin(false);
+      return;
+    }
     try {
       const geo = await reverseGeocodeCoordinates(coordinate.latitude, coordinate.longitude);
       if (request !== locationRequest.current) return;
@@ -92,6 +100,11 @@ export function AddressFields({ values, setValues, requirePin = false, columns =
       const lng = result.coords.longitude;
       // A working GPS fix must not depend on address lookup/network success.
       setValues(current => ({ ...current, latitude: String(lat), longitude: String(lng), pinNeedsConfirmation: 'false' }));
+      if (columns === 2) {
+        setEditingPin(false);
+        setRecenterKey(key => key + 1);
+        return;
+      }
       let geo: Awaited<ReturnType<typeof reverseGeocodeCoordinates>>;
       try { geo = await reverseGeocodeCoordinates(lat, lng); }
       catch { return; }
@@ -122,16 +135,41 @@ export function AddressFields({ values, setValues, requirePin = false, columns =
         ['state_province', 'State / Province / Region *', 'State, province, or region'],
         ['postal_code', 'ZIP / Postal code *', 'ZIP or postal code'],
         ['country', 'Country *', 'Country'],
-      ].map(([key, label, placeholder]) => <View key={key} style={{ flexBasis: '47%', flexGrow: 1, minWidth: 0 }}><Field compact label={label} placeholder={placeholder} value={values[key] || ''} onChangeText={text => setValues(current => ({ ...current, [key]: text }))} /></View>)}</View>
+      ].map(([key, label, placeholder]) => <View key={key} style={{ flexBasis: '47%', flexGrow: 1, minWidth: 0 }}><Field compact label={label} placeholder={placeholder} value={values[key] || ''} onChangeText={text => changeAddress(key, text)} /></View>)}</View>
       <View style={{ gap: 4 }}><Txt style={{ fontSize: 12, fontWeight: '600' }}>Address type *</Txt><View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16 }}>{['Home', 'Work', 'Hotel', 'Apartment'].map(type => <Choice key={type} label={type} selected={values.address_type === type} onPress={() => setValues(current => ({ ...current, address_type: type }))} />)}</View></View>
       <Field compact label="Access code (optional)" placeholder="Gate code, intercom number, or buzzer" value={values.access_code || ''} onChangeText={access_code => setValues(current => ({ ...current, access_code }))} />
     </View>
     <View style={{ flex: 1, minWidth: 0, gap: 10 }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}><Txt style={{ fontSize: 13, fontWeight: '600', flex: 1 }}>Map location (optional)</Txt><Button title={point ? 'Update current position' : 'Use current position'} compact outline busy={locating} onPress={locate} /></View>
-      <Txt style={{ fontSize: 12, lineHeight: 18, color: '#626B7D' }}>Pin your shop or use your current position. Check that the pin matches the address.</Txt>
+      <Txt style={{ fontSize: 13, fontWeight: '700' }}>Map location (optional)</Txt>
+      <Txt accessibilityLiveRegion="polite" style={{ fontSize: 12, lineHeight: 18, color: palette.muted }}>
+        {editingPin ? 'Click your shop’s entrance to place the pin.' : 'Browse the map or choose Edit pin to change the shop location.'}
+      </Txt>
       <FormError error={locationError} />
-      <View style={{ height: 185, borderRadius: 10, overflow: 'hidden' }}><LaundryMap latitude={point?.latitude ?? 13.6217} longitude={point?.longitude ?? 123.1948} onPin={handlePin} /></View>
-      <Field compact label="Dropoff instructions (optional)" placeholder="Entry details or instructions for the rider" multiline style={{ minHeight: 64, textAlignVertical: 'top' }} value={values.dropoff_instructions || ''} onChangeText={dropoff_instructions => setValues(current => ({ ...current, dropoff_instructions }))} />
+      <View testID="shop-address-pin-map" style={{ height: 255, borderRadius: 12, overflow: 'hidden' }}>
+        <LaundryMap onPin={handlePin} pinEditing={{ point, enabled: editingPin, recenterKey }} />
+        <View style={{ position: 'absolute', top: 8, right: 8, zIndex: 800 }}>
+          <Button title="Use my location" compact outline busy={locating} onPress={locate}
+            icon={<LocateFixed size={15} color={palette.primary} />} />
+        </View>
+      </View>
+      <View style={{ alignSelf: 'flex-start' }}>
+        <Button title={editingPin ? 'Cancel pin edit' : point ? 'Edit pin' : 'Place pin'} outline={!editingPin} compact
+          icon={<MapPin size={15} color={editingPin ? 'white' : palette.primary} />}
+          onPress={() => setEditingPin(value => !value)} />
+      </View>
+      <View testID="shop-address-pin-status" style={{ gap: 4, padding: 10, borderRadius: 10, backgroundColor: values.pinNeedsConfirmation === 'true' ? palette.warningSoft : palette.inputSoft }}>
+        <Txt accessibilityLiveRegion="polite" style={{ fontSize: 12, fontWeight: '700', color: values.pinNeedsConfirmation === 'true' ? palette.warning : point ? palette.successInk : palette.muted }}>
+          {values.pinNeedsConfirmation === 'true' ? 'Address changed · Check the pin' : point ? 'Pin placed · Check it matches the address' : 'No pin placed yet'}
+        </Txt>
+        <Txt style={{ fontSize: 12, color: palette.muted }}>
+          {[values.address_line_1, values.address_line_2, values.city, values.state_province, values.postal_code, values.country].filter(Boolean).join(', ') || 'Enter the shop address.'}
+        </Txt>
+        {point && values.pinNeedsConfirmation === 'true' && <Button title="Confirm existing pin" compact outline onPress={() => {
+          setValues(current => ({ ...current, pinNeedsConfirmation: 'false' }));
+          setLocationError(null);
+        }} style={{ alignSelf: 'flex-start', marginTop: 3 }} />}
+      </View>
+      <Field compact label="Rider drop-off instructions (optional)" placeholder="For example, use the side entrance" multiline style={{ minHeight: 64, textAlignVertical: 'top' }} value={values.dropoff_instructions || ''} onChangeText={dropoff_instructions => setValues(current => ({ ...current, dropoff_instructions }))} />
     </View>
   </View>;
   return <View>

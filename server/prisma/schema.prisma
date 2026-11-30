@@ -34,6 +34,8 @@ enum ShopApprovalStatus {
 
 model User {
   id          Int       @id @default(autoincrement())
+  customerReference String? @unique @map("customer_reference")
+  adminReference String? @unique @map("admin_reference")
   name        String
   email       String    @unique
   password    String
@@ -97,6 +99,7 @@ model CustomerAccessReview {
 
 model Shop {
   id            Int      @id @default(autoincrement())
+  shopReference String   @unique @default(dbgenerated("labaride_reference('SHP'::text, nextval('shop_reference_seq'::regclass))")) @map("shop_reference")
   userId        Int      @unique @map("user_id")
   shopName      String   @map("shop_name")
   contactNumber String   @map("contact_number")
@@ -211,6 +214,7 @@ model KiloPrice {
 
 model Transaction {
   id              Int               @id @default(autoincrement())
+  orderReference  String            @unique @default(dbgenerated("labaride_order_reference()")) @map("order_reference")
   userId          Int               @map("user_id")
   shopId          Int               @map("shop_id")
   userName        String            @map("user_name")
@@ -341,6 +345,7 @@ model Notification {
 
 model RiderProfile {
   userId Int @id @map("user_id")
+  riderReference String @unique @default(dbgenerated("labaride_reference('RDR'::text, nextval('rider_reference_seq'::regclass))")) @map("rider_reference")
   active Boolean @default(true)
   applicationStatus String @default("Approved") @map("application_status")
   reviewReason String? @map("review_reason")

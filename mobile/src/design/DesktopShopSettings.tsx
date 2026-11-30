@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react';
-import { Platform, Pressable, View, useWindowDimensions } from 'react-native';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { Animated, Easing, Platform, Pressable, View, useWindowDimensions } from 'react-native';
 import { router, useSegments, type Href } from 'expo-router';
-import { ArrowUpRight } from 'lucide-react-native';
-import { Button, Card, Screen, Txt, usePalette } from './ui';
+import { ArrowUpRight, LayoutGrid, Shield, Store, UserRound } from 'lucide-react-native';
+import { Button, Card, Screen, ShopSettingsFieldContext, Txt, usePalette } from './ui';
 
 export function useDesktopShopSettings() {
   const { width } = useWindowDimensions();
@@ -11,33 +11,80 @@ export function useDesktopShopSettings() {
 }
 
 const destinations = [
-  { id: 'overview', title: 'Overview', path: '/shop/profile' },
-  { id: 'account', title: 'Account Information', path: '/shop/profile/account-information' },
-  { id: 'shop', title: 'Shop Details', path: '/shop/profile/shop-details' },
-  { id: 'security', title: 'Security', path: '/shop/profile/security' },
+  { id: 'overview', title: 'Overview', path: '/shop/profile', Icon: LayoutGrid },
+  { id: 'account', title: 'Account Information', path: '/shop/profile/account-information', Icon: UserRound },
+  { id: 'shop', title: 'Shop Details', path: '/shop/profile/shop-details', Icon: Store },
+  { id: 'security', title: 'Security', path: '/shop/profile/security', Icon: Shield },
 ];
 
-export function DesktopShopSettings({ title, description, active, children }: {
-  title: string; description: string; active: 'overview' | 'account' | 'shop' | 'security'; children: ReactNode;
+type ShopSaveActions = { dirty: boolean; busy: boolean; onSave: () => void; onDiscard: () => void; title?: string; error?: ReactNode };
+
+export function hasSettingsChanges(saved: Record<string, string> | null, values: Record<string, string>) {
+  return saved !== null && Object.keys({ ...saved, ...values }).some(key => (saved[key] ?? '') !== (values[key] ?? ''));
+}
+
+export function DesktopShopSettings({ title, description, active, children, saveActions }: {
+  title: string; description: string; active: 'overview' | 'account' | 'shop' | 'security'; children: ReactNode; saveActions?: ShopSaveActions;
 }) {
   const palette = usePalette();
-  return <Screen title="Shop settings" dark={false} back={false} maxWidth={1500} background={palette.surface}>
-    <View testID="desktop-shop-settings" style={{ gap: 18 }}>
-      <View style={{ gap: 4 }}><Txt style={{ fontSize: 10, letterSpacing: 1.2, fontWeight: '600', color: palette.primary }}>WORKSPACE / SETTINGS</Txt><Txt accessibilityRole="header" style={{ fontSize: 25, lineHeight: 32, fontWeight: '700', letterSpacing: -0.6 }}>{title}</Txt><Txt style={{ color: palette.muted, fontSize: 13 }}>{description}</Txt></View>
-        <View testID="shop-settings-tabs" accessibilityRole="tablist" accessibilityLabel="Shop settings navigation" style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: palette.line }}>
-          {destinations.map(item => <Pressable key={item.id} accessibilityRole="tab" accessibilityLabel={`Settings: ${item.title}`} aria-selected={active === item.id} accessibilityState={{ selected: active === item.id }} onPress={() => router.push(item.path as Href)}
-            style={({ pressed }) => ({ flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', minHeight: 50, borderBottomWidth: 3, borderBottomColor: active === item.id ? palette.primary : 'transparent', backgroundColor: pressed ? palette.soft : 'transparent' })}>
-            <Txt style={{ fontSize: 14, fontWeight: active === item.id ? '700' : '500', color: active === item.id ? palette.primary : palette.muted }}>{item.title}</Txt>
-          </Pressable>)}
+  return <View style={{ flex: 1, overflow: 'hidden' }}>
+    <Screen title="Shop settings" dark={false} back={false} maxWidth={1500} background={palette.surface}>
+      <View testID="desktop-shop-settings" style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 18, paddingBottom: saveActions ? 110 : 0 }}>
+        <View testID="shop-settings-tabs" accessibilityRole="tablist" aria-orientation="vertical" accessibilityLabel="Shop settings navigation"
+          style={{ width: 184, padding: 7, gap: 4, backgroundColor: 'white', borderWidth: 1, borderColor: palette.line, borderRadius: 16 }}>
+          {destinations.map(({ id, title: label, path, Icon }) => {
+            const selected = active === id;
+            return <Pressable key={id} accessibilityRole="tab" accessibilityLabel={`Settings: ${label}`} aria-selected={selected}
+              onPress={() => { if (!selected) router.push(path as Href); }}
+              style={({ pressed }) => ({ minHeight: 44, flexDirection: 'row', gap: 8, alignItems: 'center', paddingHorizontal: 8,
+                borderRadius: 10, backgroundColor: selected || pressed ? palette.soft : 'transparent' })}>
+              <Icon size={17} color={selected ? palette.primary : palette.muted} />
+              <Txt style={{ fontSize: 12, fontWeight: selected ? '700' : '500', color: selected ? palette.primary : palette.muted }}>{label}</Txt>
+            </Pressable>;
+          })}
         </View>
-        <View style={{ minWidth: 0, gap: 14 }}>{children}</View>
+        <View testID="shop-settings-content" style={{ flex: 1, minWidth: 0, gap: 14 }}>
+          <View style={{ gap: 4, marginBottom: 4 }}>
+            <Txt accessibilityRole="header" style={{ fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -.6 }}>{title}</Txt>
+            <Txt style={{ color: palette.muted, fontSize: 13 }}>{description}</Txt>
+          </View>
+          <ShopSettingsFieldContext.Provider value>{children}</ShopSettingsFieldContext.Provider>
+        </View>
+      </View>
+    </Screen>
+    {saveActions && (saveActions.dirty || saveActions.busy) && <ShopSaveBar {...saveActions} />}
+  </View>;
+}
+
+function ShopSaveBar({ onSave, onDiscard, busy, title = 'Save Changes', error }: ShopSaveActions) {
+  const palette = usePalette();
+  const slide = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    slide.setValue(0);
+    const animation = Animated.timing(slide, { toValue: 1, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: false, isInteraction: false });
+    animation.start();
+    return () => animation.stop();
+  }, [slide]);
+  return <Animated.View testID="shop-settings-save-bar" style={{
+    position: 'absolute', bottom: 20, alignSelf: 'center', width: '90%', maxWidth: 680,
+    padding: 12, borderRadius: 16, backgroundColor: '#202033', gap: 5, zIndex: 1,
+    boxShadow: '0 12px 28px rgba(32, 32, 51, .25)', opacity: slide,
+    transform: [{ translateY: slide.interpolate({ inputRange: [0, 1], outputRange: [30, 0] }) }],
+  }}>
+    {error}
+    <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#B296F5', marginLeft: 4 }} />
+      <Txt accessibilityLiveRegion="polite" style={{ color: 'white', fontWeight: '700', flex: 1 }}>You have unsaved changes</Txt>
+      <Button title="Discard" disabled={busy} compact color="#3C384D" onPress={onDiscard} />
+      <Button title={title} busy={busy} compact color={palette.accent} onPress={onSave} />
     </View>
-  </Screen>;
+  </Animated.View>;
 }
 
 export function SettingsSection({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   const palette = usePalette();
-  return <Card style={{ padding: 18, borderRadius: 14, gap: 12 }}>
+  return <Card style={{ padding: 20, borderRadius: 16, gap: 14 }}>
     <View style={{ gap: 3 }}><Txt accessibilityRole="header" style={{ fontSize: 15, fontWeight: '700' }}>{title}</Txt>{!!description && <Txt style={{ fontSize: 12, lineHeight: 18, color: palette.muted }}>{description}</Txt>}</View>
     {children}
   </Card>;

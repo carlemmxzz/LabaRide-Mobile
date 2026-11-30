@@ -46,6 +46,7 @@ export default function DesignFlow() {
   const params = useLocalSearchParams<{
     flow: string;
     id?: string;
+    reference?: string;
     email?: string;
     status?: string;
     reason?: string;
@@ -55,8 +56,8 @@ export default function DesignFlow() {
   const { flow: screen, email, reason, method } = params;
   const id = Number(params.id);
   const checkout = params.checkout === "true";
-  // Registration, recovery and onboarding remain public; app flows require sign-in.
-  if (!user && !['how-it-works', 'user-details', 'registration-complete', 'forgot-password', 'verify-email', 'password-reset', 'new-password', 'password-changed', 'account-deleted'].includes(screen)) {
+  // Profile onboarding requires the account created during signup.
+  if (!user && !['how-it-works', 'registration-complete', 'forgot-password', 'verify-email', 'password-reset', 'new-password', 'password-changed', 'account-deleted'].includes(screen)) {
     return <Redirect href="/(auth)/login" />;
   }
   const legacyTab = Object.prototype.hasOwnProperty.call(legacyShopFlows, screen)
@@ -116,7 +117,7 @@ export default function DesignFlow() {
     return (
       <SuccessDesign
         title="Order Placed"
-        subtitle="Your booking has been sent to the shop. Track its status in the Activity tab."
+        subtitle={`${params.reference ? `Booking reference ${params.reference}. ` : ""}Your booking has been sent to the shop. Track its status in the Activity tab.`}
         action="Proceed"
         onPress={() =>
           inShop ? replaceFlow("history") : router.replace({

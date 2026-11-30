@@ -60,9 +60,13 @@ test('customer and shop list endpoints return identical timing data without expo
   const events = [{ fromStatus: 'Washing', toStatus: 'Drying', createdAt: new Date('2026-10-30T02:00:00Z') }];
   const row = { ...base, workflowStatus: 'Drying', pickupCode: 'pickup-private', deliveryCode: 'delivery-private', collectionCode: 'collection-private', events };
   const shop = { id: 5, userId: 2, shopName: 'Test shop', services };
+  const user = { id: 1, photo: { updatedAt: new Date('2026-10-30T02:00:00Z') } };
   const db = {
     shop: { findUnique: async () => shop },
-    transaction: { findMany: async ({ include }) => [{ ...row, ...(include.shop ? { shop } : {}) }] },
+    transaction: { findMany: async ({ include }) => {
+      if (include.user) assert.deepEqual(include.user.select, { id: true, photo: { select: { updatedAt: true } } });
+      return [{ ...row, ...(include.shop ? { shop } : {}), ...(include.user ? { user } : {}) }];
+    } },
   };
   require.cache[databasePath] = { id: databasePath, filename: databasePath, loaded: true, exports: { __esModule: true, default: db } };
   const { TransactionController } = require('../dist/controllers/transaction.controller');
@@ -75,6 +79,11 @@ test('customer and shop list endpoints return identical timing data without expo
   }
   const customer = await read('getUserTransactions', 1, { userId: '1' });
   const partner = await read('getShopTransactions', 2, { shopId: '5' });
+  assert.equal(partner.customerPhotoUrl, `/api/users/1/photo?v=${user.photo.updatedAt.getTime()}`);
+  assert.equal(partner.user, undefined);
+  assert.equal(customer.customerPhotoUrl, undefined);
+  user.photo = null;
+  assert.equal((await read('getShopTransactions', 2, { shopId: '5' })).customerPhotoUrl, null);
   for (const field of ['washingMinutes', 'dryingMinutes', 'processingStartedAt', 'dryingStartedAt', 'processingTimingSource']) assert.deepEqual(customer[field], partner[field], field);
   assert.equal(customer.dryingStartedAt, events[0].createdAt);
   assert.equal(customer.collectionCode, undefined);

@@ -3,14 +3,14 @@ import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, Clock3, Package, TrendingUp } from 'lucide-react-native';
 import { api } from './data';
 import { useAuthStore } from '../store/authStore';
-import { Button, Card, Txt, styles, usePalette, money } from './ui';
+import { Card, Txt, styles, usePalette, money } from './ui';
 import { QueryState } from './UserScreens';
 
 type Performance = { pickupEarnings: number; returnEarnings: number; periodDays: number; completed: number; failed: number; completionRate: number | null; active: number;
   averagePickup: { minutes: number | null; samples: number }; averageDelivery: { minutes: number | null; samples: number };
   averageJobsPerDay: number; averageKilosPerJob: number | null; pickups: number; deliveries: number;
   week: { date: string; label: string; completed: number }[];
-  recent: { id: number; orderId: number; stage: string; status: string; shopName: string; updatedAt: string; minutes: number | null }[] };
+  recent: { id: number; orderId: number; orderReference?: string; stage: string; status: string; shopName: string; updatedAt: string; minutes: number | null }[] };
 const minutes = (value: number | null) => value == null ? '—' : `${value.toFixed(1)} min`;
 
 export function RiderPerformanceOverview() {
@@ -31,7 +31,6 @@ export function RiderPerformanceOverview() {
   const max = Math.max(1, ...data.week.map(day => day.completed));
   return <View style={{ gap: 16 }}>
     <View style={styles.between}><View><Txt style={styles.heading}>Your rider performance</Txt><Txt style={styles.muted}>Last 30 days · your jobs only</Txt></View>
-      <Button title="Refresh performance" compact outline onPress={() => { void query.refetch(); }} busy={query.isFetching} />
     </View>
     <QueryState loading={false} error={query.error} retry={() => query.refetch()} />
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
@@ -59,7 +58,7 @@ export function RiderPerformanceOverview() {
         <Txt style={styles.heading}>Recent job activity</Txt>
         {!data.recent.length && <Txt style={styles.muted}>Your job activity will appear here after your first assignment.</Txt>}
         {data.recent.map(job => <View key={job.id} style={{ borderLeftWidth: 3, borderLeftColor: job.status === 'Completed' ? '#10B981' : palette.primary, paddingLeft: 12, gap: 5 }}>
-          <Txt style={{ fontWeight: '600' }}>{job.stage} · Order #{job.orderId}</Txt>
+          <Txt style={{ fontWeight: '600' }}>{job.stage} · Order {job.orderReference || `#${job.orderId}`}</Txt>
           <Txt style={styles.muted}>{job.shopName} · {job.status}</Txt>
           <Txt style={{ fontSize: 11, color: palette.muted }}>{new Date(job.updatedAt).toLocaleString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}{job.minutes == null ? '' : ` · ${job.minutes.toFixed(1)} min`}</Txt>
         </View>)}

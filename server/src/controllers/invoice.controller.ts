@@ -20,7 +20,7 @@ export class InvoiceController {
       if (!actor.isAdmin && order.userId !== actor.userId && !owner && !rider) return sendError(res, 'You cannot view this invoice.', 'FORBIDDEN', 403);
       res.setHeader('Cache-Control', 'private, no-store');
       return sendSuccess(res, {
-        number: `LR-${String(order.id).padStart(6, '0')}`, orderId: order.id, createdAt: order.createdAt,
+        number: `LR-${String(order.id).padStart(6, '0')}`, orderId: order.id, orderReference: order.orderReference, createdAt: order.createdAt,
         updatedAt: order.updatedAt, status: order.workflowStatus || order.status, currency: 'PHP',
         customer: { name: order.userName },
         shop: { name: order.shop.shopName, address: order.shop.address || [order.shop.address_line_1, order.shop.city, order.shop.state_province].filter(Boolean).join(', '), phone: order.shop.contactNumber },

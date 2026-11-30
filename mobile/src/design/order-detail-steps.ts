@@ -1,7 +1,7 @@
 export const orderDetailSteps = [
   { title: "Booking", description: "Review and confirm the booking." },
   { title: "Received", description: "Arrange collection and confirm the laundry has reached the shop." },
-  { title: "Processing", description: "Follow washing, drying and folding." },
+  { title: "Processing", description: "The shop prepares the laundry and shares an estimated ready time when available." },
   { title: "Return", description: "Hand over clean laundry for delivery or customer collection." },
   { title: "Complete", description: "The customer has received their clean laundry." },
 ] as const;
@@ -11,7 +11,7 @@ export function orderDetailProgress(status: string, events: { toStatus: string }
   const stage = cancelled ? [...events].reverse().find(event => event.toStatus !== "Cancelled")?.toStatus || "BookingPending" : status;
   const current = stage === "Completed" ? 4
     : ["ReadyForCollection", "ReadyForDelivery", "DeliveryAssigned", "DeliveryAccepted", "CleanLaundryCollected", "OutForDelivery", "Delivered"].includes(stage) ? 3
-    : ["Washing", "Drying", "Folding"].includes(stage) ? 2
+    : ["Processing", "Washing", "Drying", "Folding"].includes(stage) ? 2
     : ["PickupQueued", "PickupAssigned", "PickupAccepted", "PickupEnRoute", "LaundryPickedUp", "AtPartner", "LaundryReceived"].includes(stage) ? 1 : 0;
   return { current, cancelled, complete: status === "Completed" };
 }

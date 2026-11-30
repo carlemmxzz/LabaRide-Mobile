@@ -1,19 +1,22 @@
 import { NotificationBell } from "./NotificationBell";
+import { BrandMark } from "./BrandMark";
 import { coordinates, nearestShops, nearbyShops } from "./discovery";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import {
   ArrowUpRight,
   UserRound,
   Store,
   Check,
-  ChevronRight,
   Clock,
   MapPin,
   Phone,
   Info,
   ShoppingBasket,
   Heart,
+  Truck,
+  WashingMachine,
+  Receipt,
 } from "lucide-react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useAuthStore } from "../store/authStore";
@@ -46,13 +49,15 @@ import {
   type Shop,
 } from "./data";
 import { useLaundryDraft } from "./store";
-import LaundryMap from "./LaundryMap";
 import { ShopPhoto } from "./ShopPhoto";
 import { ShopLocationCard } from './ShopLocationCard';
 import { RecentNotificationsModal } from "./RecentNotificationsModal";
 import { serviceAreaLabel } from "./service-area";
 import { shopAvailability } from "./shop-hours";
 import { useShopAvailability } from "./useShopAvailability";
+import { ShopMapFinder } from "./ShopMapFinder";
+import { HomeMapSection } from "./HomeMapSection";
+import { useDiscoveryLocation } from "./useDiscoveryLocation";
 
 export function QueryState({
   loading,
@@ -137,9 +142,10 @@ export function UserHomeDesign() {
   const favorites = useShopFavoritesStore(state => state.byOwner[owner] || emptyFavoriteIds);
   const deliveryAddress = useLaundryDraft(state => state.address);
   const selectedAddress = deliveryAddress || profile.data;
-  const location = address(selectedAddress);
-  const nearby = nearbyShops(shops.data || [], selectedAddress);
-  const point = coordinates(selectedAddress);
+  const discovery = useDiscoveryLocation(selectedAddress);
+  const allShops = useMemo(() => shops.data || [], [shops.data]);
+  const nearby = nearbyShops(allShops, discovery.origin);
+  const point = coordinates(discovery.origin);
   const [filter, setFilter] = useState("all");
   const notificationBell = useRef<View>(null);
   const [notificationAnchor, setNotificationAnchor] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
@@ -158,28 +164,30 @@ export function UserHomeDesign() {
   };
   const firstName = (profile.data?.name || user?.name || "").trim().split(/\s+/)[0];
   const displayed = filter === "nearby" ? nearby.map(item => item.shop) : filter === "favorites"
-    ? (shops.data || []).filter(shop => favorites.includes(shop.id)) : shops.data || [];
+    ? allShops.filter(shop => favorites.includes(shop.id)) : allShops;
+  const chooseLocation = () => { discovery.cancel(); go("add-location"); };
+  const viewShop = (shop: Shop) => router.push({ pathname: "/(user)/shops/[id]", params: { id: String(shop.id) } });
   return <Screen back={false}>
     <View style={[styles.stack, { gap: 16 }]}>
       <View style={[styles.row, { alignItems: "flex-start", gap: width < 360 ? 8 : 16 }]}>
         <View style={styles.grow}>
-          <Txt style={{ fontSize: width >= 768 ? 30 : 24, fontWeight: "700" }} numberOfLines={1}>{firstName ? `Hello, ${firstName}` : "Hello there"}</Txt>
-          <Pressable accessibilityRole="button" accessibilityLabel="Choose delivery location" onPress={() => go("add-location")}
-            style={[styles.row, { minHeight: 44, gap: 6, alignSelf: "flex-start", maxWidth: "100%" }]}>
-            <MapPin size={14} color={palette.primary} style={{ flexShrink: 0 }} />
-            <Txt numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: palette.muted, fontSize: 12 }}>{location || "Choose your delivery location"}</Txt>
-            <ChevronRight size={14} color={palette.primary} style={{ flexShrink: 0 }} />
-          </Pressable>
+          {width < 1024 ? <View testID="customer-mobile-brand" accessible accessibilityLabel="LabaRide" style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48 }}>
+            <BrandMark size={36} />
+            <Txt testID="brand-wordmark" numberOfLines={1} style={{ color: palette.primary, fontSize: 21, fontWeight: "700", flexShrink: 1 }}>LabaRide</Txt>
+          </View> : <Txt style={{ fontSize: 30, fontWeight: "700" }} numberOfLines={1}>{firstName ? `Hello, ${firstName}` : "Hello there"}</Txt>}
         </View>
         <View style={[styles.row, { flexShrink: 0, gap: 8, paddingTop: 4 }]}>{user && <View ref={notificationBell} collapsable={false}>
           <IconButton label="Notifications" onPress={toggleNotifications}><NotificationBell size={22} color={palette.primary} /></IconButton>
         </View>}
         <IconButton label="Your profile" onPress={() => router.push("/(user)/profile")}><UserRound size={22} color={palette.primary} /></IconButton></View>
       </View>
+      {width < 1024 && <Txt style={{ fontSize: width >= 768 ? 28 : 24, fontWeight: "700" }} numberOfLines={1}>{firstName ? `Hello, ${firstName}` : "Hello there"}</Txt>}
       {notificationAnchor && user && <RecentNotificationsModal anchor={notificationAnchor} onClose={() => setNotificationAnchor(null)} />}
+      <HomeMapSection shops={allShops} origin={discovery.origin} usingCurrent={discovery.usingCurrent} locating={discovery.locating}
+        locationError={discovery.error} loading={shops.isLoading} error={shops.error} onChoose={chooseLocation} onLocate={() => { void discovery.locate(); }}
+        onExpand={() => go("map")} onView={viewShop} onRetry={() => { void shops.refetch(); }} />
       <SearchBox onPress={() => go("search")} />
       <View style={{ gap: 12 }}>
-        <Txt style={styles.heading}>Find your laundry care</Txt>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 4 }}>
           {[{ value: "all", label: "All shops" }, { value: "nearby", label: "Nearby" }, { value: "favorites", label: `Favorites${favorites.length ? ` · ${favorites.length}` : ""}` }].map(item =>
             <Pressable key={item.value} accessibilityRole="button" accessibilityState={{ selected: filter === item.value }} onPress={() => setFilter(item.value)}
@@ -189,32 +197,28 @@ export function UserHomeDesign() {
             </Pressable>)}
         </ScrollView>
       </View>
+      <View testID="home-nearby-shops"><Section title="Nearby Laundry Shops" action={point ? "View all" : undefined} onPress={() => router.push({ pathname: "/(user)/shops", params: { nearby: "true" } })} />
+        {!point ? <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+          <Txt style={{ color: palette.muted, flex: 1, minWidth: 140 }}>Set your location to discover nearby laundry shops.</Txt>
+          <Button title="Choose Location" compact outline onPress={chooseLocation} />
+        </View> : shops.isLoading ? <Txt style={styles.muted}>Finding nearby shops…</Txt> : shops.error ? <Txt style={styles.muted}>Nearby shops will appear when shop data is available.</Txt> : nearby.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 16, paddingBottom: 4 }}>
+          {nearby.slice(0, 6).map(({ shop, distance }) => <ShopCard key={shop.id} shop={shop} distance={distance} horizontal />)}
+        </ScrollView> : <View style={{ gap: 8 }}><Txt style={styles.muted}>No laundry shops nearby yet. Explore all laundry shops below.</Txt><Button title="View all shops" compact outline onPress={() => router.push("/(user)/shops")} style={{ alignSelf: "flex-start" }} /></View>}
+      </View>
       <QueryState loading={shops.isLoading} error={shops.error} retry={() => shops.refetch()} />
       {!shops.isLoading && !shops.error && <>
-        <View testID="customer-shop-discovery"><Section title={filter === "nearby" ? "Closest to you" : filter === "favorites" ? "Your favorite shops" : "Laundry shops"} action="View all" onPress={() => router.push({ pathname: "/(user)/shops", params: filter === "nearby" ? { nearby: "true" } : filter === "favorites" ? { favorites: "true" } : {} })} />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 16, paddingBottom: 4 }}>
-            {displayed.slice(0, 8).map(shop => <ShopCard key={shop.id} shop={shop} horizontal
-              distance={filter === "nearby" ? nearby.find(item => item.shop.id === shop.id)?.distance : undefined} />)}
-          </ScrollView>
+        <View testID="customer-shop-discovery"><Section title={filter === "nearby" ? "Closest to you" : filter === "favorites" ? "Your favorite shops" : "All Laundry Shops"} action="View all" onPress={() => router.push({ pathname: "/(user)/shops", params: filter === "nearby" ? { nearby: "true" } : filter === "favorites" ? { favorites: "true" } : {} })} />
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16 }}>
+            {displayed.slice(0, 8).map(shop => <View key={shop.id} style={{ width: width >= 1200 ? "31.8%" : width >= 700 ? "48%" : "100%" }}><ShopCard shop={shop}
+              distance={filter === "nearby" ? nearby.find(item => item.shop.id === shop.id)?.distance : undefined} />
+            </View>)}
+          </View>
           {!displayed.length && <Empty title={!shops.data?.length ? "No shops available yet" : "No matching shops"}
             message={filter === "favorites" ? "Tap the heart on a shop to save it for quick access." : filter === "nearby" && !point ? "Save a position with your delivery address to discover nearby shops." : "Try another laundry service or browse all shops."}
             action={filter === "favorites" ? "Browse all shops" : filter === "nearby" && !point ? "Choose location" : undefined}
             onPress={() => filter === "favorites" ? setFilter("all") : go("add-location")} />}
         </View>
-        <View><Section title="Nearby laundry shops" action="View all" onPress={() => router.push({ pathname: "/(user)/shops", params: { nearby: "true" } })} />
-          <Txt style={[styles.muted, { marginBottom: 16 }]}>{point ? "Closest to your selected location" : "Set a pinned location to find shops closest to you."}</Txt>
-          {nearby.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 16, paddingBottom: 4 }}>
-            {nearby.slice(0, 6).map(({ shop, distance }) => <ShopCard key={shop.id} shop={shop} distance={distance} horizontal />)}
-          </ScrollView> : <Card><Empty title={point ? "No shops with a location yet" : "Find laundry near you"}
-            message={point ? "Shops need a saved map location to appear here." : "Choose your address and save your current position."}
-            action={!point ? "Choose location" : undefined} onPress={() => go("add-location")} /></Card>}
-        </View>
       </>}
-      <Card style={{ padding: 0, overflow: "hidden" }}>
-        <View style={{ paddingHorizontal: 20, paddingTop: 8 }}><Section title="Explore the neighborhood" action="View map" onPress={() => go("map")} /></View>
-        <View style={{ height: width >= 768 ? 240 : 220 }}><LaundryMap shops={shops.data || []} latitude={point?.latitude} longitude={point?.longitude}
-          onSelect={shop => router.push({ pathname: "/(user)/shops/[id]", params: { id: String(shop.id) } })} /></View>
-      </Card>
     </View>
   </Screen>;
 }
@@ -227,7 +231,6 @@ export function ShopsDesign({
 }) {
   const palette = usePalette();
   const { width } = useWindowDimensions();
-  const webMap = map && Platform.OS === "web";
   const [resultsWidth, setResultsWidth] = useState(0);
   const resultColumns = resultsWidth >= 960 ? 3 : resultsWidth >= 600 ? 2 : 1;
   const { go: openFlow, inShop } = useFlowNavigation();
@@ -263,14 +266,31 @@ export function ShopsDesign({
       params: { id: String(shop.id) },
     });
   }
+  const filters = <TabsRow items={["All shops", "Nearby", `Favorites${favorites.length ? ` (${favorites.length})` : ""}`]}
+    value={discoveryFilter === "all" ? "All shops" : discoveryFilter === "nearby" ? "Nearby" : `Favorites${favorites.length ? ` (${favorites.length})` : ""}`}
+    onChange={value => setDiscoveryFilter(value === "Nearby" ? "nearby" : value.startsWith("Favorites") ? "favorites" : "all")} />;
+  if (map) return <Screen title="Explore the map" maxWidth={1600}>
+    <ShopMapFinder shops={filtered} point={point}
+      distances={new Map(nearestShops(filtered, draft.address || profile.data).map(({ shop, distance }) => [shop.id, distance]))}
+      onOpen={open} controls={<>
+        <SearchBox value={query} onChangeText={setQuery} placeholder="Search shops, services, or areas" />
+        {filters}
+        <QueryState loading={shops.isLoading} error={shops.error} retry={() => shops.refetch()} />
+        {!shops.isLoading && !shops.error && <Txt accessibilityLiveRegion="polite" style={styles.muted}>
+          {filtered.length ? `${filtered.length} ${filtered.length === 1 ? "shop" : "shops"}`
+            : discoveryFilter === "nearby" && !point ? "Choose a delivery location to find shops nearby."
+            : discoveryFilter === "favorites" && !normalizedQuery ? "No favorite shops yet." : "No shops found."}
+        </Txt>}
+      </>} />
+  </Screen>;
   return (
     <Screen
-      title={map ? "Explore the map" : search ? "Find a laundry shop" : discoveryFilter === "favorites" ? "Favorite laundry shops" : discoveryFilter === "nearby" ? "Nearby laundry shops" : "All laundry shops"}
+      title={search ? "Find a laundry shop" : discoveryFilter === "favorites" ? "Favorite laundry shops" : discoveryFilter === "nearby" ? "Nearby laundry shops" : "All laundry shops"}
       dark={false}
-      background={map ? palette.surface : "white"}
+      background="white"
       scroll
       right={
-        !search && !map && (
+        !search && (
           <Pressable accessibilityRole="button" accessibilityLabel="View map" onPress={() => openFlow("map")}>
             <MapPin color={palette.primary} size={24} />
           </Pressable>
@@ -284,20 +304,11 @@ export function ShopsDesign({
             <SearchBox
               value={query}
               onChangeText={setQuery}
-              placeholder={
-                map ? "Type laundry shop name" : "Search for laundry shop"
-              }
+              placeholder="Search for laundry shop"
             />
           </View>
         </View>
-        <TabsRow items={["All shops", "Nearby", `Favorites${favorites.length ? ` (${favorites.length})` : ""}`]}
-          value={discoveryFilter === "all" ? "All shops" : discoveryFilter === "nearby" ? "Nearby" : `Favorites${favorites.length ? ` (${favorites.length})` : ""}`}
-          onChange={value => setDiscoveryFilter(value === "Nearby" ? "nearby" : value.startsWith("Favorites") ? "favorites" : "all")} />
-        {map && (
-          <View style={{ height: webMap && width >= 1000 ? 380 : 300, flexShrink: 0, borderRadius: 16, overflow: "hidden" }}>
-            <LaundryMap shops={filtered} latitude={point?.latitude} longitude={point?.longitude} onSelect={open} />
-          </View>
-        )}
+        {filters}
         {search && !query && (
           <>
             <Section title="Search History" />
@@ -323,25 +334,6 @@ export function ShopsDesign({
           retry={() => shops.refetch()}
         />
         {!shops.isLoading && !shops.error && <Txt accessibilityLiveRegion="polite" style={styles.muted}>{filtered.length} {filtered.length === 1 ? "shop" : "shops"}{normalizedQuery ? ` matching “${query.trim()}”` : ""}</Txt>}
-        {webMap ? (
-          <View style={{ gap: 16 }}>
-            <Txt accessibilityRole="header" style={styles.heading}>{filtered.length} {filtered.length === 1 ? "laundry shop" : "laundry shops"}</Txt>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 16 }}>
-              {filtered.map(shop => <View key={shop.id} style={{ width: width >= 1400 ? "31.8%" : width >= 1000 ? "48.8%" : "100%", minWidth: 0 }}>
-                <ShopCard shop={shop} onPress={() => open(shop)} />
-              </View>)}
-            </View>
-          </View>
-        ) : map ? (
-          <ScrollView
-            style={{ maxHeight: 260 }}
-            contentContainerStyle={styles.stack}
-          >
-            {filtered.map((shop) => (
-              <ShopCard key={shop.id} shop={shop} onPress={() => open(shop)} />
-            ))}
-          </ScrollView>
-        ) : (
           <View
             onLayout={({ nativeEvent }) => setResultsWidth(nativeEvent.layout.width)}
             style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 16 }}
@@ -352,7 +344,6 @@ export function ShopsDesign({
               </View>
             ))}
           </View>
-        )}
         {!shops.isLoading && !shops.error && !filtered.length && (
           <Empty
             title={query ? "No laundry shops matched" : discoveryFilter === "favorites" ? "No favorite shops yet" : discoveryFilter === "nearby" ? "No nearby shops to show" : "No laundry shops yet"}
@@ -414,8 +405,14 @@ export function ShopInfoDesign({
         <View style={{ flex: desktop ? 1 : undefined, minWidth: 0, gap: 12, paddingVertical: 8 }}>
           <Txt style={styles.title}>{shop.shopName}</Txt>
           <Txt style={{ color: availability.isOpen ? palette.primary : palette.muted }}>{availability.message}</Txt>
-          <Txt style={styles.muted}>Delivery area: {serviceAreaLabel(shop, "delivery")}</Txt>
-          <Txt style={styles.muted}>{shop.pickupEnabled ? `Laundry collection area: ${serviceAreaLabel(shop, "pickup")}` : "Laundry collection is not offered"}</Txt>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+            <View accessibilityLabel={`Delivery available: ${serviceAreaLabel(shop, "delivery")}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 12, backgroundColor: palette.soft }}>
+              <Truck size={16} color={palette.primary} /><Txt style={{ color: palette.primary, fontSize: 12, fontWeight: '600' }}>Delivery · {serviceAreaLabel(shop, "delivery")}</Txt>
+            </View>
+            <View accessibilityLabel={shop.pickupEnabled ? `Laundry pickup available: ${serviceAreaLabel(shop, "pickup")}` : 'Laundry pickup not offered'} style={{ flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 12, backgroundColor: shop.pickupEnabled ? palette.soft : palette.surface }}>
+              <ShoppingBasket size={16} color={shop.pickupEnabled ? palette.primary : palette.muted} /><Txt style={{ color: shop.pickupEnabled ? palette.primary : palette.muted, fontSize: 12, fontWeight: '600' }}>{shop.pickupEnabled ? `Pickup · ${serviceAreaLabel(shop, "pickup")}` : 'Pickup not offered'}</Txt>
+            </View>
+          </View>
           <Txt style={{ color: palette.muted, fontSize: 12 }}>Service areas use straight-line distance from the shop. Collecting finished laundry at the shop has no distance limit.</Txt>
         </View>
         </View>
@@ -440,32 +437,38 @@ export function ShopInfoDesign({
         </View>
         <ShopLocationCard shop={shop} />
         <Section title="Services & prices" />
-        <View style={{ flexDirection: desktop ? 'row' : 'column', flexWrap: 'wrap', gap: 16 }}>
+        <View testID="shop-service-grid" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch', gap: 16 }}>
         {(shop.services || []).map((service) => (
-          <Card key={service.id} style={{ flexGrow: 1, flexBasis: desktop ? '47%' : undefined, minWidth: 0 }}>
-            <View style={[styles.between, { gap: 12 }]}>
-              <Txt style={{ flex: 1, fontWeight: "600", color: palette.navy }}>
-                {service.serviceName}
-              </Txt>
-              <Txt style={{ color: palette.navy }}>
-                {servicePriceLabel(service)}
-              </Txt>
+          <Card key={service.id} testID={`shop-service-${service.id}`} style={{ flexGrow: (shop.services || []).length === 1 ? 1 : 0, flexBasis: (shop.services || []).length === 1 ? '100%' : width >= 1200 ? '31.8%' : width >= 700 ? '48.5%' : '100%', minWidth: 0, justifyContent: 'space-between', padding: width < 400 ? 16 : 20 }}>
+            <View style={{ gap: 14 }}>
+              <View style={{ gap: 6 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
+                  <View style={{ width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.soft }}><WashingMachine size={18} color={palette.primary} /></View>
+                  <Txt style={{ flex: 1, fontSize: 16, fontWeight: "700", color: palette.ink }}>{service.serviceName}</Txt>
+                </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginLeft: 43 }}>
+                  <Receipt size={15} color={palette.primary} />
+                  <Txt style={{ color: palette.primary, fontSize: 14, fontWeight: '600' }}>{servicePriceLabel(service)}</Txt>
+                </View>
+              </View>
+              <Button
+                title={availability.isOpen ? "Place order" : "Shop closed"}
+                compact
+                disabled={!availability.isOpen}
+                style={{ alignSelf: 'flex-start', minWidth: 148 }}
+                icon={<ShoppingBasket size={17} color="white" />}
+                onPress={() => {
+                  if (!shop || !shopAvailability(shop).isOpen) return;
+                  if (!useAuthStore.getState().user) {
+                    router.push({ pathname: "/(auth)/login", params: { returnShopId: String(id) } });
+                    return;
+                  }
+                  draft.start(shop, service, [service.id]);
+                  if (inShop) openFlow("order-summary", { id: String(id) });
+                  else router.push({ pathname: "/(user)/order/confirm", params: { shopId: String(id) } });
+                }}
+              />
             </View>
-            <Button
-              title={availability.isOpen ? "Place order" : "Shop closed"}
-              compact
-              disabled={!availability.isOpen}
-              onPress={() => {
-                if (!shop || !shopAvailability(shop).isOpen) return;
-                if (!useAuthStore.getState().user) {
-                  router.push({ pathname: "/(auth)/login", params: { returnShopId: String(id) } });
-                  return;
-                }
-                draft.start(shop, service, [service.id]);
-                if (inShop) openFlow("order-summary", { id: String(id) });
-                else router.push({ pathname: "/(user)/order/confirm", params: { shopId: String(id) } });
-              }}
-            />
           </Card>
         ))}
         </View>

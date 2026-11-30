@@ -35,14 +35,18 @@ test('distance is primary, unknown positions are last, and missing origin uses w
   assert.equal(dispatchStage('Washing'), null);
 });
 
-test('pickup and delivery handoffs require distinct proof types and preserve stage order', () => {
-  assert.equal(jobTransitions.pickedUp.proof, 'pickupCode');
-  assert.equal(jobTransitions.collected.proof, 'collectionCode');
-  assert.equal(jobTransitions.delivered.proof, 'deliveryCode');
+test('pickup and delivery handoffs use trip completion proof and preserve stage order', () => {
+  assert.equal(jobTransitions.pickedUp.proof, undefined);
+  assert.equal(jobTransitions.collected.proof, undefined);
+  assert.equal(jobTransitions.delivered.proof, undefined);
   assert.equal(jobTransitions.droppedOff.to, partnerTransitions.receive.from);
   assert.equal(partnerTransitions.receive.to, partnerTransitions.wash.from);
   assert.equal(partnerTransitions.wash.to, partnerTransitions.dry.from);
   assert.equal(partnerTransitions.dry.to, partnerTransitions.fold.from);
-  assert.equal(partnerTransitions.fold.to, partnerTransitions.ready.from);
+  assert.ok(partnerTransitions.ready.from.includes(partnerTransitions.fold.to));
+  assert.equal(partnerTransitions.receive.to, partnerTransitions.startProcessing.from);
+  assert.equal(partnerTransitions.receiveAndStart.from, partnerTransitions.receive.from);
+  assert.equal(partnerTransitions.receiveAndStart.to, partnerTransitions.startProcessing.to);
+  assert.ok(partnerTransitions.ready.from.includes(partnerTransitions.startProcessing.to));
   for (let index = 0; index < 100; index++) assert.match(confirmationCode(), /^[1-9]\d{5}$/);
 });

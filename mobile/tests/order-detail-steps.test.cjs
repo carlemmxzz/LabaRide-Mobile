@@ -13,7 +13,7 @@ test('each real workflow state selects its relevant detail step', () => {
   const stages = [
     ['BookingPending'],
     ['PickupQueued', 'PickupAssigned', 'PickupAccepted', 'PickupEnRoute', 'LaundryPickedUp', 'AtPartner', 'LaundryReceived'],
-    ['Washing', 'Drying', 'Folding'],
+    ['Processing', 'Washing', 'Drying', 'Folding'],
     ['ReadyForDelivery', 'ReadyForCollection', 'DeliveryAssigned', 'DeliveryAccepted', 'CleanLaundryCollected', 'OutForDelivery', 'Delivered'],
     ['Completed'],
   ];

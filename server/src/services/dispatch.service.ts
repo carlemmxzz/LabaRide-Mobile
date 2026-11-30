@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { randomInt } from 'crypto';
 import { addressSchema } from '../validators/address.validator';
-import { serviceProcessingTimes, serviceTimingSelection } from '../utils/processing-timing';
+import { processingWorkflowStatuses, serviceProcessingTimes, serviceTimingSelection } from '../utils/processing-timing';
 import { orderNotificationCopy } from '../utils/order-notification-copy';
 
 // Collection and return addresses can differ. Legacy orders use their saved address.
@@ -18,20 +18,23 @@ export const AUTOMATIC_DISPATCH_ENABLED = false;
 export const confirmationCode = () => String(randomInt(100000, 1000000));
 export const openAssignments = ['Offered', 'Accepted'];
 export const claimableStatuses = ['PickupQueued', 'ReadyForDelivery'];
-export const jobTransitions: Record<string, { from: string; to: string; stage: string; proof?: 'pickupCode' | 'collectionCode' | 'deliveryCode'; done?: boolean }> = {
+export const jobTransitions: Record<string, { from: string; to: string; stage: string; done?: boolean }> = {
   enRoute: { from: 'PickupAccepted', to: 'PickupEnRoute', stage: 'Pickup' },
-  pickedUp: { from: 'PickupEnRoute', to: 'LaundryPickedUp', stage: 'Pickup', proof: 'pickupCode' },
+  pickedUp: { from: 'PickupEnRoute', to: 'LaundryPickedUp', stage: 'Pickup' },
   droppedOff: { from: 'LaundryPickedUp', to: 'AtPartner', stage: 'Pickup', done: true },
-  collected: { from: 'DeliveryAccepted', to: 'CleanLaundryCollected', stage: 'Delivery', proof: 'collectionCode' },
+  collected: { from: 'DeliveryAccepted', to: 'CleanLaundryCollected', stage: 'Delivery' },
   outForDelivery: { from: 'CleanLaundryCollected', to: 'OutForDelivery', stage: 'Delivery' },
-  delivered: { from: 'OutForDelivery', to: 'Delivered', stage: 'Delivery', proof: 'deliveryCode', done: true },
+  delivered: { from: 'OutForDelivery', to: 'Delivered', stage: 'Delivery', done: true },
 };
-export const partnerTransitions: Record<string, { from: string; to: string }> = {
+export const partnerTransitions: Record<string, { from: string | string[]; to: string }> = {
   receive: { from: 'AtPartner', to: 'LaundryReceived' },
+  receiveAndStart: { from: 'AtPartner', to: 'Processing' },
+  startProcessing: { from: 'LaundryReceived', to: 'Processing' },
+  // Older clients can still advance the original machine stages.
   wash: { from: 'LaundryReceived', to: 'Washing' },
   dry: { from: 'Washing', to: 'Drying' },
   fold: { from: 'Drying', to: 'Folding' },
-  ready: { from: 'Folding', to: 'ReadyForDelivery' },
+  ready: { from: processingWorkflowStatuses, to: 'ReadyForDelivery' },
 };
 
 export function fail(message: string, status = 409): never {
@@ -47,7 +50,7 @@ export async function lockOrder(tx: Prisma.TransactionClient, id: number) {
   return order;
 }
 
-export async function recordEvent(tx: Prisma.TransactionClient, order: { id: number; userId: number; shop: { userId: number }; workflowStatus: string | null }, actorId: number, action: string, to: string, detail?: string, riderId?: number) {
+export async function recordEvent(tx: Prisma.TransactionClient, order: { id: number; orderReference?: string; userId: number; shop: { userId: number }; workflowStatus: string | null }, actorId: number, action: string, to: string, detail?: string, riderId?: number) {
   await tx.orderEvent.create({ data: { transactionId: order.id, actorId, action, fromStatus: order.workflowStatus, toStatus: to, detail } });
   const admins = await tx.user.findMany({ where: { isAdmin: true }, select: { id: true } });
   const recipients = [
@@ -57,23 +60,23 @@ export async function recordEvent(tx: Prisma.TransactionClient, order: { id: num
     ...(riderId ? [{ userId: riderId, audience: 'rider', shopMode: false }] : []),
   ];
   await tx.notification.createMany({ data: recipients.map(user => ({ ...user, transactionId: order.id,
-    ...orderNotificationCopy({ audience: user.audience, orderId: order.id, action, status: to, detail }),
+    ...orderNotificationCopy({ audience: user.audience, orderId: order.id, orderReference: order.orderReference, action, status: to, detail }),
   })) });
 }
 
 export async function changeState(tx: Prisma.TransactionClient, order: Awaited<ReturnType<typeof lockOrder>>, actorId: number, action: string, to: string, detail?: string, riderId?: number) {
   const now = new Date();
-  const timing = (to === 'Washing' || to === 'Drying') && !order.processingTimingCapturedAt
+  const timing = (to === 'Processing' || to === 'Washing' || to === 'Drying') && !order.processingTimingCapturedAt
     ? serviceProcessingTimes(order.serviceName, await tx.shopService.findMany({ where: { shopId: order.shopId }, select: serviceTimingSelection })) : undefined;
   await tx.transaction.update({ where: { id: order.id }, data: {
     workflowStatus: to, workflowVersion: { increment: 1 },
     status: to === 'Completed' ? 'Completed' : to === 'Cancelled' ? 'Cancelled' : to === 'BookingPending' ? 'Pending'
-      : ['LaundryReceived'].includes(to) ? 'Queued'
-      : ['Washing', 'Drying', 'Folding'].includes(to) ? 'Processing'
+      : to === 'LaundryReceived' ? 'Queued'
+      : processingWorkflowStatuses.includes(to) ? 'Processing'
       : ['ReadyForDelivery', 'ReadyForCollection', 'DeliveryAssigned', 'DeliveryAccepted', 'CleanLaundryCollected', 'OutForDelivery', 'Delivered'].includes(to) ? 'Ready' : 'Accepted',
     ...(action === 'confirmBooking' && order.collectionMethod === 'ShopPickup' ? { confirmedPickupAt: order.requestedPickupAt } : {}),
-    ...(to === 'LaundryReceived' && !order.receivedAt ? { receivedAt: new Date() } : {}),
-    ...(to === 'Washing' && !order.processingStartedAt ? { processingStartedAt: now } : {}),
+    ...((to === 'LaundryReceived' || action === 'receiveAndStart') && !order.receivedAt ? { receivedAt: now } : {}),
+    ...((to === 'Processing' || to === 'Washing') && !order.processingStartedAt ? { processingStartedAt: now } : {}),
     ...(to === 'Washing' && !order.washingStartedAt ? { washingStartedAt: now } : {}),
     ...(timing ? { ...timing, processingTimingCapturedAt: now } : {}),
     ...(to === 'Drying' && !order.dryingStartedAt ? { dryingStartedAt: now } : {}),

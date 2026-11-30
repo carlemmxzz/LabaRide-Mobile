@@ -57,18 +57,26 @@ function harness({ confirmed = true, failure, services } = {}) {
   for (const name of ['Screen', 'Button', 'View', 'FormError', 'Field', 'Txt', 'Card', 'Pressable',
     'Plus', 'Pencil', 'Trash2', 'Check', 'X', 'WeightRangeSlider', 'ServiceTimerSlider', 'KeyboardAvoidingView', 'QueryState', 'Section', 'Empty', 'MenuRow', 'Modal', 'ScrollView', 'Choice']) context[name] = name;
   context.usePalette = () => context.palette;
+  context.ServiceCatalog = 'ServiceCatalog';
   vm.runInNewContext(compiled, context);
   const render = () => { index = 0; return context.exports.ServicesDesign(); };
   const dialog = () => elements(render(), 'Modal')[0];
-  const button = (title, position = 0) => [...elements(render(), 'Button').filter(item => item.props.title === title),
-    ...elements(render(), 'Pressable').filter(item => item.props.accessibilityLabel === title)][position];
+  const button = (title, position = 0) => {
+    const tree = render();
+    const modalButton = elements(dialog(), 'Button').filter(item => item.props.title === title)[position];
+    if (dialog().props.visible && modalButton) return modalButton;
+    const catalog = elements(tree, 'ServiceCatalog')[0].props;
+    const actions = { 'Add Service': catalog.add, 'Add Price Range': catalog.addRange,
+      Edit: () => catalog.edit(catalog.services[position]), Delete: () => catalog.remove(catalog.services[position]) };
+    return actions[title] ? { props: { onPress: actions[title], disabled: catalog.busy } } : modalButton;
+  };
   const field = label => [...elements(dialog(), 'Field'), ...elements(dialog(), 'ServiceTimerSlider')].find(item => item.props.label === label);
   return { render, dialog, button, field, calls, invalidations, confirmations };
 }
 
 test('add and edit modals show kg units and editing saves service weight and price', async () => {
   const app = harness();
-  app.render().props.right.props.onPress();
+  app.button('Add Service').props.onPress();
   assert.equal(app.field('Weight per load').props.suffix, 'kg');
   app.button('Cancel').props.onPress();
   app.button('Edit').props.onPress();
@@ -156,7 +164,7 @@ test('price range fields reject text, signs, scientific notation and multiple de
 
 test('new timer sliders default to 45/60 and optional timers can be cleared while editing', async () => {
   const app = harness();
-  app.render().props.right.props.onPress();
+  app.button('Add Service').props.onPress();
   assert.equal(app.field('Washing time (optional)').props.value, '45');
   assert.equal(app.field('Drying time (optional)').props.value, '60');
   assert.equal(app.field('Washing time (optional)').props.maximum, 210);
@@ -198,7 +206,7 @@ test('used colors are unavailable except for the service being edited', () => {
   assert.equal(serviceColorTaken(services, '#321078', 1), false);
   assert.equal(serviceColorTaken([{ id: 1, color: '#abc' }], '#AABBCC'), true);
   const app = harness({ services });
-  app.render().props.right.props.onPress();
+  app.button('Add Service').props.onPress();
   const used = elements(app.dialog(), 'Pressable').find(item => item.props.accessibilityLabel === 'Service color #321078');
   assert.equal(used.props.disabled, true);
   const selected = elements(app.dialog(), 'Pressable').find(item => item.props.accessibilityState?.selected);
@@ -206,6 +214,6 @@ test('used colors are unavailable except for the service being edited', () => {
   assert.equal(serviceColorOptions.length, 8);
   assert.equal(serviceColorOptions.some(option => option.color === '#AA5042'), false);
   const full = harness({ services: serviceColorOptions.map((option, index) => ({ id: index + 1, serviceName: 'Service ' + index, price: 25, color: option.color })) });
-  full.render().props.right.props.onPress();
+  full.button('Add Service').props.onPress();
   assert.equal(full.button('Add Service').props.disabled, true);
 });

@@ -66,7 +66,7 @@ export function notificationCopy<T extends Notice>(item: T, scope: Scope): T {
   }
   if (copies) {
     const [title, body] = copies[role];
-    return { ...item, title, message: `Order #${item.transactionId}: ${body}` };
+    return { ...item, title, message: `Order ${/^Order (LR-\d{4}-\d{4})\b/.exec(item.message)?.[1] || `#${item.transactionId}`}: ${body}` };
   }
   return { ...item, title: clean(item.title), message: clean(item.message) };
 }

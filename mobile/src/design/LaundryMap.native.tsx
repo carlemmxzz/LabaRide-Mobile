@@ -24,6 +24,8 @@ import {
 import type { MapProps } from "./LaundryMap";
 import { Txt } from "./ui";
 import { LOGO_SPLASH_B64 } from "./mapLogo";
+import { shopPhotoUri } from "./ShopPhoto";
+import DiscoveryMap from "./DiscoveryMap";
 // MapboxMap is lazy-loaded via require() to avoid crashing Expo Go.
 // @rnmapbox/maps throws at import-time when native code isn't linked.
 let MapboxMapComponent: React.ComponentType<MapProps> | null = null;
@@ -52,6 +54,7 @@ export default function LaundryMap(props: MapProps) {
   if (MapboxMapComponent) {
     return <MapboxMapComponent {...props} />;
   }
+  if (props.discovery) return <DiscoveryMap {...props} />;
   return <LaundryMapWebview {...props} />;
 }
 
@@ -62,6 +65,9 @@ function LaundryMapWebview({
   onSelect,
   onPin,
   showExpand = true,
+  syncSelection = false,
+  selectedShopId,
+  focusShop,
 }: MapProps) {
   const insets = useSafeAreaInsets();
   const webViewRef = useRef<WebView>(null);
@@ -117,6 +123,7 @@ function LaundryMapWebview({
         address: s.address || s.barangay || "Laundry Shop",
         lat: s.parsedLat,
         lng: s.parsedLng,
+        photo: shopPhotoUri(s.photoUrl),
       })),
     );
 
@@ -259,16 +266,39 @@ function LaundryMapWebview({
     });
 
     const markers = [];
+    let hasFocusedShop = false;
 
     shops.forEach(function(shop) {
       const marker = L.marker([shop.lat, shop.lng], { icon: shopIcon }).addTo(map);
       marker.shopId = shop.id;
+      const image = marker.getElement()?.querySelector('img');
+      if (image && shop.photo) {
+        const fallback = image.src;
+        image.onerror = function() { image.onerror = null; image.src = fallback; image.style.objectFit = 'contain'; };
+        image.style.objectFit = 'cover';
+        image.src = shop.photo;
+      }
       const popupHtml = '<div class="popup-title">' + shop.name + '</div>' +
         '<div class="popup-address">' + shop.address + '</div>' +
         '<button class="popup-btn" onclick="selectShop(' + shop.id + ')">Select Shop</button>';
-      marker.bindPopup(popupHtml);
+      if (${syncSelection}) marker.on('click', function() { window.selectShop(shop.id); });
+      else marker.bindPopup(popupHtml);
       markers.push(marker);
     });
+
+    window.highlightShop = function(id) {
+      markers.forEach(function(marker) {
+        const bubble = marker.getElement()?.querySelector('.shop-marker-bubble');
+        if (bubble) bubble.style.outline = marker.shopId === id ? '3px solid #2457ad' : '';
+      });
+    };
+    window.focusShop = function(id) {
+      const marker = markers.find(function(item) { return item.shopId === id; });
+      if (marker) {
+        hasFocusedShop = true;
+        map.stop().flyTo(marker.getLatLng(), 15, { duration: .65 });
+      }
+    };
 
     window.selectShop = function(id) {
       if (window.ReactNativeWebView) {
@@ -295,7 +325,7 @@ function LaundryMapWebview({
 
     function fitCamSur() {
       map.invalidateSize();
-      map.setView(defaultCenter, 13);
+      if (!hasFocusedShop) map.setView(defaultCenter, 13);
     }
 
     setTimeout(fitCamSur, 150);
@@ -317,7 +347,12 @@ function LaundryMapWebview({
   </script>
 </body>
 </html>`;
-  }, [validShops, onPin, latitude, longitude]);
+  }, [validShops, onPin, latitude, longitude, syncSelection]);
+
+  const updateHighlight = () => webViewRef.current?.injectJavaScript(
+    `window.highlightShop?.(${JSON.stringify(selectedShopId ?? null)}); window.focusShop?.(${JSON.stringify(focusShop?.id ?? null)}); true;`,
+  );
+  useEffect(updateHighlight, [selectedShopId, focusShop]);
 
   useEffect(() => {
     if (webViewRef.current) {
@@ -374,6 +409,7 @@ function LaundryMapWebview({
           </View>
         )}
         onMessage={handleMessage}
+        onLoadEnd={updateHighlight}
       />
 
       {showExpand && (

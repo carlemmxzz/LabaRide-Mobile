@@ -1,12 +1,13 @@
 import { Stack } from "expo-router";
 import { useAuthStore } from "../store/authStore";
+import { ProfileOnboardingGuard } from "./ProfileOnboardingGuard";
 
 // Admin sessions have their own panel, including direct links and browser Back.
 export function PanelAccess() {
   const isAdmin = useAuthStore(state => state.user?.isAdmin);
   const isRider = useAuthStore(state => state.user?.isRider);
   const application = useAuthStore(state => state.user?.riderApplicationStatus);
-  return <Stack screenOptions={{ headerShown: false }}>
+  return <Stack screenOptions={{ headerShown: false }} screenLayout={({ children }) => <ProfileOnboardingGuard>{children}</ProfileOnboardingGuard>}>
     <Stack.Screen name="(auth)/login" />
     {/* Guest customers can browse shops; authenticated-only screens handle their own redirects. */}
     <Stack.Protected guard={!isAdmin && !isRider && !application}>

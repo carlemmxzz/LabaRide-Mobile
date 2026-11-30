@@ -47,7 +47,7 @@ test('completion requires a saved destination photo for this exact order, assign
   }
 });
 
-test('legacy completion actions cannot bypass destination proof requirements', async () => {
+test('legacy completion actions require destination photos but no longer require handoff codes', async () => {
   for (const [state, stage, action, code] of [
     ['LaundryPickedUp', 'Pickup', 'droppedOff'], ['OutForDelivery', 'Delivery', 'delivered', '123456'],
   ]) {
@@ -55,6 +55,8 @@ test('legacy completion actions cannot bypass destination proof requirements', a
     f.order.deliveryCode = '123456'; f.photos.length = 0;
     assert.equal((await f.act(3, action, 0, code ? { code } : {})).statusCode, 400);
     assert.equal(f.order.assignments[0].status, 'Accepted');
+    f.photos.push({ id: 1, transactionId: f.order.id, assignmentId: 10, riderId: 3, kind: stage === 'Pickup' ? 'ShopDropoff' : 'CustomerDelivery' });
+    assert.equal(await f.act(3, action, f.order.workflowVersion), undefined);
   }
 });
 
@@ -87,6 +89,65 @@ test('rider completes a return in one action, then the customer confirms final r
     assert.equal(f.order.completedAt, undefined);
     assert.equal(await f.act(1, 'confirmReceipt'), undefined);
     assert.equal(f.order.workflowStatus, 'Completed');
+  }
+});
+
+test('the shop can queue or immediately start received laundry and only readiness opens returns', async () => {
+  for (const [collectionMethod, deliveryType, combined] of [
+    ['ShopPickup', 'Deliver', true], ['ShopPickup', 'Pickup', false], ['Dropoff', 'Deliver', false],
+  ]) {
+    const f = fixture('BookingPending');
+    Object.assign(f.order, { collectionMethod, deliveryType, assignments: [] });
+    assert.ok(await f.act(2, 'receiveAndStart'));
+    assert.equal(await f.act(2, 'confirmBooking'), undefined);
+    if (collectionMethod === 'ShopPickup') {
+      assert.equal(f.order.workflowStatus, 'PickupQueued');
+      assert.ok(await f.act(2, 'receiveAndStart'));
+      f.order.assignments.push({ id: 10, riderId: 3, status: 'Accepted', stage: 'Pickup' });
+      f.order.workflowStatus = 'PickupAccepted';
+      assert.equal(await f.act(3, 'completeTrip'), undefined);
+    }
+    assert.equal(f.order.workflowStatus, 'AtPartner');
+    assert.equal((await f.act(1, 'receiveAndStart')).statusCode, 403);
+    assert.ok(await f.act(2, 'ready'));
+    if (combined) {
+      const version = f.order.workflowVersion;
+      assert.equal(await f.act(2, 'receiveAndStart', version), undefined);
+      assert.ok(await f.act(2, 'receiveAndStart', version));
+      assert.equal(+f.order.receivedAt, +f.order.processingStartedAt);
+      assert.ok(f.notifications.some(n => n.userId === 1 && /received your laundry and started/.test(n.message)));
+    } else {
+      assert.equal(await f.act(2, 'receive'), undefined);
+      assert.equal(f.order.status, 'Queued');
+      assert.ok(f.order.receivedAt);
+      assert.equal(f.order.processingStartedAt, undefined);
+      assert.ok(await f.act(2, 'ready'));
+      assert.equal(await f.act(2, 'startProcessing'), undefined);
+    }
+    assert.equal(f.order.workflowStatus, 'Processing');
+    assert.ok(f.order.processingStartedAt);
+    assert.equal(f.order.washingStartedAt, undefined);
+    assert.equal(f.order.readyAt, undefined);
+    const estimatedReadyAt = new Date(Date.now() + 60000).toISOString();
+    assert.equal(await f.act(2, 'updateEstimate', f.order.workflowVersion, { estimatedReadyAt }), undefined);
+    assert.equal(f.order.estimatedReadyAt.toISOString(), estimatedReadyAt);
+    assert.equal(f.order.workflowStatus, 'Processing');
+    assert.equal(await f.act(2, 'ready'), undefined);
+    assert.equal(f.order.workflowStatus, deliveryType === 'Pickup' ? 'ReadyForCollection' : 'ReadyForDelivery');
+    if (deliveryType === 'Pickup') {
+      assert.equal(await f.act(2, 'completeCollection'), undefined);
+      assert.equal(f.order.workflowStatus, 'Completed');
+    }
+  }
+});
+
+test('previous machine stages can finish directly from their current stage', async () => {
+  for (const stage of ['Washing', 'Drying', 'Folding']) {
+    const f = fixture(stage);
+    f.order.assignments = [];
+    f.order.deliveryType = 'Deliver';
+    assert.equal(await f.act(2, 'ready'), undefined);
+    assert.equal(f.order.workflowStatus, 'ReadyForDelivery');
   }
 });
 
