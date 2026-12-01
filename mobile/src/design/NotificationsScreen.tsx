@@ -13,7 +13,7 @@ import { api, fail, go, confirmAction, message } from "./data";
 import { QueryState } from "./UserScreens";
 import { useAuthStore } from "../store/authStore";
 import { NotificationCard } from './NotificationCard';
-import { ShopNotifications } from './ShopNotifications';
+import { NotificationInbox, ShopNotifications } from './ShopNotifications';
 import { markNotificationsRead } from './notification-presentation';
 import { useNotificationInboxStore } from "./notification-inbox-store";
 
@@ -47,7 +47,7 @@ export function NotificationsDesign({ shopMode = false, audience }: { shopMode?:
   const readCount = notifications.data?.filter(item => !!item.readAt).length || 0;
   const archivedIds = inboxState?.archived || [];
   const pinnedIds = inboxState?.pinned || [];
-  const visibleItems = (notifications.data || []).filter(item => (mobile || shopMode)
+  const visibleItems = (notifications.data || []).filter(item => (mobile || shopMode || audience === 'rider')
     ? archivedIds.includes(item.id) === showArchived : true).sort((a, b) =>
       Number(pinnedIds.includes(b.id)) - Number(pinnedIds.includes(a.id)) || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   const pullResponder = useMemo(() => PanResponder.create({
@@ -130,9 +130,10 @@ export function NotificationsDesign({ shopMode = false, audience }: { shopMode?:
         onArchive={() => setArchived(inboxScope, item.id, !archivedIds.includes(item.id))} onDelete={fullSwipe => { void remove(item, fullSwipe); }} shopName={shopName} />
     : <View key={item.id} style={{ gap: 8 }}>
         <NotificationCard item={item} shopName={shopName} pinned={pinnedIds.includes(item.id)} onPress={() => open(item)} />
-        {!shopMode && !!item.readAt && <Button title="Delete" compact outline color={palette.danger} disabled={deleting !== null} onPress={() => { void remove(item); }} />}
+        {!shopMode && audience !== 'rider' && !!item.readAt && <Button title="Delete" compact outline color={palette.danger} disabled={deleting !== null} onPress={() => { void remove(item); }} />}
       </View>;
-  if (shopMode) return <ShopNotifications items={visibleItems} allItems={notifications.data || []} archived={showArchived} setArchived={setShowArchived}
+  const Inbox = shopMode ? ShopNotifications : NotificationInbox;
+  if (shopMode || audience === 'rider') return <Inbox renderHeader={audience === 'rider' ? menu => <RiderHeader title="Notifications" subtitle="Your latest trip updates." trailingAction={menu} /> : undefined} items={visibleItems} allItems={notifications.data || []} archived={showArchived} setArchived={setShowArchived}
     loading={notifications.isLoading} error={notifications.error} actionError={error} retry={() => { void notifications.refetch(); }}
     removeRead={() => { void remove(); }} markAll={markAll} busy={deleting !== null} renderItem={renderItem}
     wrapList={(children: ReactNode) => <Animated.ScrollView {...(mobile ? pullResponder.panHandlers : {})} style={{ flex: 1, width: '100%' }}
@@ -143,7 +144,7 @@ export function NotificationsDesign({ shopMode = false, audience }: { shopMode?:
       </Animated.View>}{children}
     </Animated.ScrollView>} />;
 
-  return <Screen title="Notifications" maxWidth={audience === 'rider' ? 1200 : 960} scroll={false} brandedHeader={audience === 'admin'} header={audience === 'rider' ? <RiderHeader title="Notifications" subtitle="Your latest trip updates." /> : undefined}>
+  return <Screen title="Notifications" maxWidth={960} scroll={false} brandedHeader={audience === 'admin'}>
     <Animated.ScrollView {...(mobile ? pullResponder.panHandlers : {})} style={{ flex: 1, width: '100%' }}
       contentContainerStyle={{ gap: 20 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
       scrollEventThrottle={16} onScroll={event => { scrollOffset.current = event.nativeEvent.contentOffset.y; }}>

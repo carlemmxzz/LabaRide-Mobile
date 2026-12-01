@@ -17,7 +17,7 @@ const hooksAst = ts.createSourceFile('hooks.ts', hooksSource, ts.ScriptTarget.La
 const selected = hooksAst.statements.filter(node => ts.isFunctionDeclaration(node) && node.name.text === 'useNotifications' ||
   ts.isVariableStatement(node) && node.declarationList.declarations.some(d => ['notificationQueryKey', 'notificationScopeQuery'].includes(d.name.getText(hooksAst))));
 const hooksCompiled = ts.transpileModule(selected.map(node => node.getText(hooksAst)).join('\n'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
-function harness(shopMode) {
+function harness(shopMode, audience) {
   const items = [
     { id: 1, transactionId: 42, title: 'Order processing', message: 'We can wash today.', createdAt: new Date().toISOString(), readAt: null },
     { id: 2, transactionId: 42, title: 'Order completed', message: 'Your laundry is ready.', createdAt: new Date().toISOString(), readAt: null },
@@ -39,10 +39,10 @@ function harness(shopMode) {
     router: { push: target => navigation.push(target) },
     go: (...args) => navigation.push(args), fail: error => { throw error; },
   };
-  for (const name of ['Pressable', 'View', 'Screen', 'Section', 'Txt', 'Empty', 'QueryState', 'NotificationCard', 'ShopNotifications']) context[name] = name;
+  for (const name of ['Pressable', 'View', 'Screen', 'Section', 'Txt', 'Empty', 'QueryState', 'NotificationCard', 'ShopNotifications', 'NotificationInbox', 'RiderHeader']) context[name] = name;
   vm.runInNewContext(hooksCompiled, context); Object.assign(context, context.exports);
   vm.runInNewContext(compiled, context);
-  const root = context.exports.NotificationsDesign({ shopMode });
+  const root = context.exports.NotificationsDesign({ shopMode, audience });
   const buttons = [];
   function walk(node) {
     if (Array.isArray(node)) return node.forEach(walk);
@@ -50,7 +50,7 @@ function harness(shopMode) {
     if (node.type === 'NotificationCard') buttons.push(node);
     walk(node.props.children);
   }
-  if (shopMode) root.props.items.forEach(item => walk(root.props.renderItem(item)));
+  if (shopMode || audience === 'rider') root.props.items.forEach(item => walk(root.props.renderItem(item)));
   else walk(root);
   return { buttons, requests, navigation, query, get cache() { return cache; } };
 }
@@ -74,4 +74,16 @@ test('shop notifications open the shop order details', async () => {
   await app.buttons[1].props.onPress();
   assert.equal(app.navigation[0].pathname, '/shop/customers/orders/[id]');
   assert.equal(app.navigation[0].params.id, '42');
+});
+
+test('rider inbox requests rider notifications and opens rider deliveries', async () => {
+  const app = harness(false, 'rider');
+  await app.query.queryFn();
+  assert.equal(app.requests[0], '/notifications?shopMode=false&audience=rider');
+  assert.equal(JSON.stringify(app.query.queryKey), JSON.stringify(['notifications', 7, false, 'rider']));
+  await app.buttons[0].props.onPress();
+  assert.equal(app.navigation[0].pathname, '/rider/jobs');
+  assert.equal(app.navigation[0].params.orderId, '42');
+  assert.ok(app.cache[0].readAt);
+  assert.equal(app.cache[1].readAt, null);
 });

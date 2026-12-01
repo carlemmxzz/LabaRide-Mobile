@@ -8,14 +8,22 @@ import type { Notification } from './useNotificationToasts';
 import { NotificationMenu } from './NotificationMenu';
 import { matchesNotification, type ReadFilter, type TimeFilter } from './notification-presentation';
 
-export function ShopNotifications({ items, allItems, archived, setArchived, loading, error, actionError, retry, removeRead, markAll, busy, renderItem, wrapList }: {
+type NotificationInboxProps = {
   items: Notification[]; allItems: Notification[]; archived: boolean; setArchived: (value: boolean) => void;
   loading: boolean; error: unknown; actionError: string; retry: () => void;
   removeRead: () => void; markAll: () => Promise<void>; busy: boolean;
   renderItem: (item: Notification, shopName?: string) => ReactNode; wrapList: (children: ReactNode) => ReactNode;
-}) {
-  const palette = usePalette();
+  renderHeader?: (menu: ReactNode) => ReactNode;
+  shopName?: string;
+};
+
+export function ShopNotifications(props: NotificationInboxProps) {
   const owned = useOwnedShop();
+  return <NotificationInbox {...props} shopName={owned.data?.shopName} />;
+}
+
+export function NotificationInbox({ items, allItems, archived, setArchived, loading, error, actionError, retry, removeRead, markAll, busy, renderItem, wrapList, renderHeader, shopName }: NotificationInboxProps) {
+  const palette = usePalette();
   const [search, setSearch] = useState('');
   const [read, setRead] = useState<ReadFilter>('Unread');
   const [time, setTime] = useState<TimeFilter>('Any time');
@@ -36,11 +44,12 @@ export function ShopNotifications({ items, allItems, archived, setArchived, load
     try { await markAll(); }
     finally { markingRef.current = false; setMarking(false); }
   }
-  return <Screen title="Notifications" scroll={false} right={<NotificationMenu label="Notification options" more options={[
+  const menu = <NotificationMenu label="Notification options" more options={[
     { label: marking ? 'Marking as read…' : 'Mark all as read', disabled, onPress: () => { void handleMarkAll(); } },
     { label: archived ? 'Show inbox' : 'Show archived', onPress: () => { setArchived(!archived); clear(); } },
     { label: `Delete read (${readCount})`, destructive: true, disabled: busy || marking || !readCount, onPress: removeRead },
-  ]} />}>
+  ]} />;
+  return <Screen title="Notifications" scroll={false} header={renderHeader?.(menu)} right={menu}>
     {wrapList(<View style={{ gap: 24 }}>
       {archived && <Txt accessibilityRole="header" style={{ fontSize: 18, fontWeight: '600' }}>Archived notifications</Txt>}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -62,7 +71,7 @@ export function ShopNotifications({ items, allItems, archived, setArchived, load
       {!!actionError && <Txt accessibilityRole="alert" style={{ color: palette.danger }}>{actionError}</Txt>}
       {['Today', 'Earlier'].map(group => {
         const groupItems = filtered.filter(item => (new Date(item.createdAt).toDateString() === new Date().toDateString()) === (group === 'Today'));
-        return groupItems.length ? <View key={group} style={{ gap: 14 }}><Txt accessibilityRole="header" style={{ fontSize: 12, fontWeight: '600', letterSpacing: 1, color: palette.muted }}>{group.toUpperCase()}</Txt>{groupItems.map(item => renderItem(item, owned.data?.shopName))}</View> : null;
+        return groupItems.length ? <View key={group} style={{ gap: 14 }}><Txt accessibilityRole="header" style={{ fontSize: 12, fontWeight: '600', letterSpacing: 1, color: palette.muted }}>{group.toUpperCase()}</Txt>{groupItems.map(item => renderItem(item, shopName))}</View> : null;
       })}
       {!loading && !error && !filtered.length && <View style={{ paddingVertical: 32, alignItems: 'center', gap: 12 }}>
         <CheckCircle2 size={36} color={palette.primary} />

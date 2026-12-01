@@ -26,7 +26,7 @@ export function NotificationCard({ item, shopName, pinned, onPress, testID = `no
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
         <Txt style={{ flex: 1, fontSize: 16, lineHeight: 22, fontWeight: read ? '500' : '600' }}>{item.title}</Txt>
         <Txt style={{ fontSize: 12, lineHeight: 22, color: palette.muted }}>{time}</Txt>
-        {!read && <View style={{ width: 10, height: 10, borderRadius: 5, marginTop: 6, backgroundColor: '#3B1A7A' }} />}
+        {!read && <View style={{ width: 10, height: 10, borderRadius: 5, marginTop: 6, backgroundColor: palette.primary }} />}
       </View>
       <Txt numberOfLines={2} style={{ fontSize: 14, lineHeight: 21, color: palette.muted }}>{item.message.replace(/^Order\s*#\d+:\s*/i, '')}</Txt>
       <Txt style={{ fontSize: 12, lineHeight: 18, color: read ? palette.muted : palette.primary }}>Order #{item.transactionId}{shopName ? ` · ${shopName}` : ''}</Txt>

@@ -1,4 +1,4 @@
-import { NotificationBell } from "./NotificationBell";
+import { ShopNotificationButton } from "./ShopNotificationButton";
 import { toast } from "./toast-service";
 import { ORDERS_PER_PAGE, PageControls } from "./Pagination";
 import { useEffect, useState, useRef } from "react";
@@ -339,7 +339,7 @@ export function ShopHomeDesign() {
   const owned = useOwnedShop();
   const orders = useOrders(true);
   const list = orders.data || [];
-  const actions = <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>{owned.data && <LiveOperationsButton />}<IconButton label="Notifications" onPress={() => go("shop-notifications")}><NotificationBell shopMode size={22} color={palette.primary} /></IconButton></View>;
+  const actions = <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>{owned.data && <LiveOperationsButton />}<ShopNotificationButton /></View>;
   return <Screen title={owned.data ? undefined : "Dashboard"} back={false} right={actions} maxWidth={width}>
     <View style={styles.stack}>
       <QueryState loading={owned.isLoading || orders.isLoading} error={owned.error || orders.error} retry={() => { owned.refetch(); orders.refetch(); }} />

@@ -1,12 +1,13 @@
 import { toast } from "./toast-service";
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { AppState, Platform, View } from 'react-native';
+import { AppState, Platform, Pressable, View } from 'react-native';
+import { Bike, ChevronDown, ChevronUp, MapPin, Power } from 'lucide-react-native';
 import * as Location from 'expo-location';
 import { useQuery } from '@tanstack/react-query';
 import { API_URL } from '../api/client';
 import { useAuthStore } from '../store/authStore';
 import { api, message } from './data';
-import { Button, Card, Txt, styles, usePalette } from './ui';
+import { Button, Card, Txt, usePalette } from './ui';
 
 const travellingStages = ['PickupAccepted', 'PickupEnRoute', 'LaundryPickedUp', 'DeliveryAccepted', 'CleanLaundryCollected', 'OutForDelivery'];
 type SharingState = { enabled: boolean; busy: boolean; activeJobs: number; paused: boolean; lastSent: string; error: string; start: () => Promise<void>; stop: () => void };
@@ -90,13 +91,39 @@ export function RiderLocationSharingProvider({ children }: { children: React.Rea
   return <SharingContext.Provider value={state}>{children}</SharingContext.Provider>;
 }
 
-export function RiderLocationSharingControl() {
+export function RiderLocationSharingControl({ online, availabilityBusy = false, onToggleOnline, onUpdatePosition }: {
+  online?: boolean; availabilityBusy?: boolean; onToggleOnline?: () => void; onUpdatePosition?: () => void;
+}) {
   const sharing = useContext(SharingContext);
   const palette = usePalette();
+  const [expanded, setExpanded] = useState(false);
   if (!sharing) return null;
-  return <Card><View style={styles.between}><View style={{ flex: 1, minWidth: 160, gap: 6 }}><Txt style={{ fontWeight: '700', color: palette.primary }}>Live location sharing</Txt><Txt style={styles.muted}>{!sharing.enabled ? 'Location sharing is off.' : sharing.paused ? 'Location sharing is paused.' : sharing.error ? 'Location updates need attention.' : sharing.lastSent ? 'Sharing your position with active-job customers and shops.' : 'Getting your first GPS position…'}</Txt></View><Button title={sharing.enabled ? 'Stop sharing location' : 'Start sharing location'} compact outline busy={sharing.busy} disabled={!sharing.enabled && !sharing.activeJobs} onPress={() => { if (sharing.enabled) sharing.stop(); else void sharing.start(); }} /></View>
-    <Txt style={{ fontSize: 12, lineHeight: 20, color: palette.muted }}>Shares with the customer and laundry shop for your {sharing.activeJobs} active {sharing.activeJobs === 1 ? 'job' : 'jobs'}. Keep LabaRide open in the foreground. Switching to another app or locking the phone pauses updates. Sharing ends when your jobs finish.</Txt>
-    {!!sharing.lastSent && sharing.enabled && <Txt style={{ fontSize: 12, color: palette.muted }}>Last sent {new Date(sharing.lastSent).toLocaleTimeString()}</Txt>}
-    {!!sharing.error && <Txt accessibilityRole="alert" style={{ color: palette.danger }}>{sharing.error}</Txt>}
+  const status = !sharing.enabled ? 'Off' : sharing.error ? 'Needs attention' : sharing.paused ? 'Paused' : sharing.lastSent ? 'On' : 'Getting location…';
+  const sharingColor = sharing.enabled && !sharing.paused && !sharing.error ? palette.success : palette.warning;
+  const row = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, paddingHorizontal: 14, paddingVertical: 12 };
+  return <Card style={{ padding: 0, gap: 0, borderRadius: 20, overflow: 'hidden' }}>
+    {onToggleOnline && <View style={[row, { backgroundColor: online ? palette.successSoft : palette.surface }]}>
+      <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: online ? '#DDF3E9' : palette.line, alignItems: 'center', justifyContent: 'center' }}>
+        <Bike size={21} color={online ? palette.successInk : palette.muted} />
+        <View style={{ position: 'absolute', bottom: 0, right: 0, width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: 'white', backgroundColor: online ? palette.success : palette.muted }} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}><Txt style={{ fontSize: 15, fontWeight: '700' }}>{online ? "You're online" : "You're offline"}</Txt><Txt style={{ fontSize: 12, lineHeight: 16, color: palette.muted }}>{online ? 'Ready for pickups & deliveries' : 'Go online to receive jobs'}</Txt></View>
+      <Button title={online ? 'Go offline' : 'Go online'} compact outline busy={availabilityBusy} onPress={onToggleOnline} icon={<Power size={14} color={palette.primary} />} style={{ minHeight: 44, paddingHorizontal: 10 }} />
+    </View>}
+    <View style={[row, { borderTopWidth: onToggleOnline ? 1 : 0, borderColor: palette.line }]}>
+      <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' }}><MapPin size={21} color={palette.muted} /></View>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}><Txt style={{ fontSize: 14, fontWeight: '600' }}>Location sharing</Txt><View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: sharingColor }} /><Txt style={{ fontSize: 12, color: palette.muted }}>{status}</Txt></View></View>
+      <Button title={sharing.enabled ? 'Stop sharing' : 'Start sharing'} accessibilityLabel={sharing.enabled ? 'Stop sharing location' : 'Start sharing location'} compact busy={sharing.busy} disabled={!sharing.enabled && !sharing.activeJobs} onPress={() => { if (sharing.enabled) sharing.stop(); else void sharing.start(); }} style={{ minHeight: 44, paddingHorizontal: 10 }} />
+    </View>
+    {!!sharing.error && <Txt accessibilityRole="alert" style={{ paddingHorizontal: 14, paddingBottom: 12, fontSize: 12, color: palette.danger }}>{sharing.error}</Txt>}
+    <Pressable accessibilityRole="button" accessibilityLabel="How location sharing works" accessibilityState={{ expanded }} onPress={() => setExpanded(value => !value)} style={{ minHeight: 44, paddingHorizontal: 14, borderTopWidth: 1, borderColor: palette.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+      <Txt style={{ fontSize: 12, fontWeight: '600', color: palette.primary }}>How location sharing works</Txt>{expanded ? <ChevronUp size={16} color={palette.primary} /> : <ChevronDown size={16} color={palette.primary} />}
+    </Pressable>
+    {expanded && <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 10 }}>
+      <Txt style={{ fontSize: 12, lineHeight: 18, color: palette.muted }}>Shares with the customer and laundry shop for your {sharing.activeJobs} active {sharing.activeJobs === 1 ? 'job' : 'jobs'}. Keep LabaRide open in the foreground. Switching to another app or locking the phone pauses updates. Sharing ends when your jobs finish.</Txt>
+      {!sharing.activeJobs && <Txt style={{ fontSize: 12, color: palette.muted }}>Accept a trip to start sharing your location.</Txt>}
+      {!!sharing.lastSent && sharing.enabled && <Txt style={{ fontSize: 12, color: palette.muted }}>Last sent {new Date(sharing.lastSent).toLocaleTimeString()}</Txt>}
+      {onUpdatePosition && <Button title="Update dispatch position" outline compact busy={availabilityBusy} onPress={onUpdatePosition} style={{ alignSelf: 'flex-start', minHeight: 44 }} />}
+    </View>}
   </Card>;
 }

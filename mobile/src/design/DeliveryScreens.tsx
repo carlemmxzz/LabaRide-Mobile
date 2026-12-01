@@ -3,9 +3,9 @@ import { RiderHeader } from './RiderHeader';
 import { HandoverPhotos } from './HandoverPhotos';
 import { toast } from "./toast-service";
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Switch, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bike, MapPin, Navigation, Package, X } from 'lucide-react-native';
+import { Bike, CheckCircle2, ClipboardList, Info, MapPin, Navigation, Package, X } from 'lucide-react-native';
 import * as Location from 'expo-location';
 import { router, type Href } from 'expo-router';
 import { api, address, confirmAction, message } from './data';
@@ -258,24 +258,35 @@ export function DeliveryOrderDesign({ id, partner = false }: { id: number; partn
   </Screen>;
 }
 
-function JobFact({ title, value }: { title: string; value: string }) {
+function JobFact({ title, value, compact = false }: { title: string; value: string; compact?: boolean }) {
   const palette = usePalette();
-  return <View style={{ flexGrow: 1, flexBasis: 150, gap: 4 }}><Txt style={{ fontSize: 12, color: palette.muted }}>{title}</Txt><Txt style={{ fontWeight: '600' }}>{value}</Txt></View>;
+  return <View style={{ flexGrow: 1, flexBasis: compact ? 80 : 150, minWidth: 0, gap: compact ? 2 : 4 }}><Txt style={{ fontSize: 12, color: palette.muted }}>{title}</Txt><Txt style={{ fontWeight: '600', ...(compact ? { fontSize: 13, lineHeight: 18 } : {}) }}>{value}</Txt></View>;
 }
 
 function RiderJobSummary({ job }: { job: Job }) {
   const palette = usePalette();
   const progress = riderJobProgress(job);
   const stops = job.stage === 'Pickup' ? [job.order.customer, job.order.shop] : [job.order.shop, job.order.customer];
-  return <Card style={{ flex: 1, gap: 14, borderTopWidth: 4, borderTopColor: job.stage === 'Pickup' ? palette.primary : '#7c3aed' }}>
-    <View style={[styles.between, { flexWrap: 'wrap', gap: 8 }]}><Txt style={{ color: palette.primary, fontWeight: '700' }}>{job.stage} · #{job.transactionId}</Txt><Badge value={job.status} /></View>
-    <View style={{ gap: 5 }}><Txt style={styles.heading}>{job.order.shop.name}</Txt><Txt style={styles.muted}>{job.order.serviceName} · {job.order.kiloAmount} kg</Txt></View>
-    <View style={{ gap: 12, borderTopWidth: 1, borderBottomWidth: 1, borderColor: palette.line, paddingVertical: 12 }}>
-      {stops.map((stop, index) => <View key={index} style={{ flexDirection: 'row', gap: 9, alignItems: 'flex-start' }}><MapPin size={17} color={index ? '#7c3aed' : palette.primary} /><View style={{ flex: 1, gap: 3 }}><Txt style={{ fontSize: 11, color: palette.muted }}>{index ? 'TAKE TO' : 'COLLECT FROM'}</Txt>{!!stop.name && <Txt style={{ fontWeight: '600' }}>{stop.name}</Txt>}<Txt numberOfLines={2} style={{ fontSize: 12, color: palette.muted }}>{stop.address || 'Address not provided'}</Txt></View></View>)}
+  return <Card style={{ padding: 16, gap: 10, borderRadius: 20, borderTopWidth: 4, borderTopColor: job.stage === 'Pickup' ? palette.primary : '#7c3aed' }}>
+    <View style={[styles.between, { gap: 8, flexWrap: 'wrap' }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, backgroundColor: palette.soft }}><Bike size={13} color={palette.primary} /><Txt style={{ fontSize: 12, fontWeight: '600', color: palette.primary }}>{job.stage}</Txt></View>
+        <Txt style={{ fontSize: 12, color: palette.muted }}>#{job.transactionId}</Txt>
+      </View><Badge value={job.status} />
     </View>
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}><JobFact title="Schedule" value={scheduleLabel(job.order)} /><JobFact title="Your trip earnings" value={job.earnings == null ? "Not recorded for this older job" : money(job.earnings)} /><JobFact title="Order total" value={job.order.totalAmount != null ? money(job.order.totalAmount) : (job.status === 'Offered' ? 'Available after acceptance' : 'Not available')} /></View>
-    <View style={{ padding: 12, backgroundColor: palette.soft, borderRadius: 12, gap: 5 }}><Txt style={{ color: palette.primary, fontWeight: '700', fontSize: 12 }}>{label(job.status)}</Txt><Txt style={{ fontSize: 12, color: palette.muted }}>{progress.detail}</Txt></View>
-    <View style={styles.between}><Txt style={{ color: palette.primary, fontWeight: '700' }}>View order details</Txt><Navigation size={17} color={palette.primary} /></View>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 6 }}><Txt style={{ flexGrow: 1, flexShrink: 1, fontSize: 18, lineHeight: 24, fontWeight: '700' }}>{job.order.shop.name}</Txt><Txt style={{ fontSize: 12, lineHeight: 18, color: palette.muted }}>{job.order.serviceName} · {job.order.kiloAmount} kg</Txt></View>
+    <View style={{ gap: 10 }}>
+      {stops.map((stop, index) => <View key={index} style={{ flexDirection: 'row', gap: 10, alignItems: 'stretch' }}>
+        <View style={{ width: 14, alignItems: 'center', paddingTop: 4 }}>
+          <View style={{ width: 12, height: 12, borderRadius: index ? 3 : 6, backgroundColor: index ? '#7c3aed' : palette.primary }} />
+          {!index && <View style={{ position: 'absolute', top: 20, bottom: -9, borderLeftWidth: 1, borderStyle: 'dotted', borderColor: palette.muted }} />}
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}><Txt style={{ fontSize: 10, lineHeight: 14, letterSpacing: 0.5, color: palette.muted }}>{index ? 'TAKE TO' : 'COLLECT FROM'}</Txt>{!!stop.name && <Txt style={{ fontSize: 14, lineHeight: 18, fontWeight: '600' }}>{stop.name}</Txt>}<Txt numberOfLines={2} style={{ fontSize: 12, lineHeight: 17, color: palette.muted }}>{stop.address || 'Address not provided'}</Txt></View>
+      </View>)}
+    </View>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, borderTopWidth: 1, borderColor: palette.line, paddingTop: 10 }}><JobFact compact title="Schedule" value={scheduleLabel(job.order)} /><JobFact compact title="Your earnings" value={job.earnings == null ? 'Not recorded' : money(job.earnings)} /><JobFact compact title="Order total" value={job.order.totalAmount != null ? money(job.order.totalAmount) : (job.status === 'Offered' ? 'After acceptance' : 'Not available')} /></View>
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 10, backgroundColor: palette.soft, borderRadius: 12 }}><Info size={15} color={palette.primary} style={{ marginTop: 1 }} /><Txt style={{ flex: 1, fontSize: 12, lineHeight: 18, color: palette.primary }}>{progress.detail}</Txt></View>
+    <View style={[styles.between, { minHeight: 44 }]}><Txt style={{ fontSize: 14, color: palette.primary, fontWeight: '700' }}>View order details</Txt><View style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.soft }}><Navigation size={19} color={palette.primary} /></View></View>
   </Card>;
 }
 
@@ -364,13 +375,27 @@ export function RiderDashboardDesign({ history = false, orderId }: { history?: b
   return <Screen header={<RiderHeader title={history ? 'History' : 'My deliveries'} subtitle={history ? 'Your past trips.' : 'Your active trips.'} />} back={false}>
     <View style={styles.stack}>
       <State query={query} />
-      {!history && <RiderLocationSharingControl />}
       {!history && query.data && <>
-        <Card><View style={styles.between}><View style={styles.row}><Bike size={26} color={palette.primary} /><View><Txt style={styles.heading}>{query.data.rider.online ? 'You are online' : 'You are offline'}</Txt><Txt style={styles.muted}>{query.data.rider.online ? 'Available for jobs and admin offers' : 'Active jobs stay available below'}</Txt></View></View>
-          <Switch accessibilityLabel="Rider availability" value={query.data.rider.online} disabled={command.busy} onValueChange={async online => { if (await command.send('/delivery/availability', { online })) { if (online) toast.success({ title: "You're online", message: 'You can now receive pickup and delivery jobs.' }); else toast.info({ title: "You're offline", message: "You won't get new jobs." }); } }} trackColor={{ true: palette.primary }} /></View>
-          <Button title="Update dispatch position" outline compact style={Platform.OS === 'web' ? { alignSelf: 'flex-start' } : undefined} onPress={locate} busy={command.busy} />
-        </Card>
-        <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>{[['Assigned today', jobs.filter(job => new Date(job.createdAt).toDateString() === today).length], ['Active jobs', active.length], ['Completed today', completedToday.length]].map(([title, count]) => <Card key={title} style={{ flexGrow: 1, flexBasis: 90 }}><Txt style={{ color: palette.muted, fontSize: 12 }}>{title}</Txt><Txt style={styles.title}>{count}</Txt></Card>)}</View>
+        <RiderLocationSharingControl online={query.data.rider.online} availabilityBusy={command.busy} onUpdatePosition={locate} onToggleOnline={async () => {
+          const online = !query.data.rider.online;
+          if (await command.send('/delivery/availability', { online })) {
+            if (online) toast.success({ title: "You're online", message: 'You can now receive pickup and delivery jobs.' });
+            else toast.info({ title: "You're offline", message: "You won't get new jobs." });
+          }
+        }} />
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {[
+            { title: 'Assigned today', count: jobs.filter(job => new Date(job.createdAt).toDateString() === today).length, Icon: ClipboardList },
+            { title: 'Active jobs', count: active.length, Icon: Bike },
+            { title: 'Completed today', count: completedToday.length, Icon: CheckCircle2 },
+          ].map(({ title, count, Icon }) => <Card key={title} style={{ flex: 1, minWidth: 0, padding: 12, gap: 6 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+              <Txt style={{ fontSize: 24, lineHeight: 30, fontWeight: '700' }}>{count}</Txt>
+              <Icon size={18} color={palette.primary} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+            </View>
+            <Txt style={{ color: palette.muted, fontSize: 11, lineHeight: 15, minHeight: 30 }}>{title}</Txt>
+          </Card>)}
+        </View>
       </>}
       {!!command.error && !decision && <Txt accessibilityRole="alert" style={{ color: palette.danger }}>{command.error}</Txt>}
       {orderId ? <Section title={`Order ${jobs.find(job => job.transactionId === orderId)?.order.orderReference || `#${orderId}`}`} action="Show all jobs" onPress={() => router.replace('/rider/jobs')} /> : <TabsRow items={['All', 'Pickup', 'Delivery']} value={filter} onChange={setFilter} />}

@@ -18,7 +18,7 @@ export function NotificationMenu({ label, options, more = false, icon, active = 
       onPress={() => trigger.current?.measureInWindow((x, y, w, h) => setAnchor({ x, y, width: w, height: h }))}
       accessibilityHint={icon ? `Current filter: ${options.find(option => option.selected)?.label || 'Any time'}` : undefined}
       style={{ minHeight: 48, minWidth: icon ? 48 : 44, width: icon ? 48 : undefined, height: icon ? 48 : undefined, flexShrink: 0, paddingHorizontal: more || icon ? 0 : 14, borderRadius: 12, backgroundColor: more ? 'transparent' : active ? palette.primary : 'white', borderWidth: more ? 0 : 1, borderColor: active ? palette.primary : palette.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-      {more ? <MoreVertical size={24} color="white" /> : icon ? <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{icon}</View> : <><Txt style={{ fontSize: 14 }}>{label}</Txt><ChevronDown size={16} color={palette.muted} /></>}
+      {more ? <MoreVertical size={24} color={palette.primary} /> : icon ? <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{icon}</View> : <><Txt style={{ fontSize: 14 }}>{label}</Txt><ChevronDown size={16} color={palette.muted} /></>}
     </Pressable>
     <Modal visible={!!anchor} transparent animationType="none" onRequestClose={close} onShow={() => focus(optionRefs.current[options.findIndex(option => !option.disabled)])}
       onDismiss={() => requestAnimationFrame(() => focus(trigger.current))}>
