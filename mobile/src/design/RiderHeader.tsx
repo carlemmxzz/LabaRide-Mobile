@@ -1,17 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Modal, Platform, Pressable, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { ChevronRight, LogOut, MapPin, UserRound } from 'lucide-react-native';
 import { address, useProfile } from './data';
 import { useAuthStore } from '../store/authStore';
-import { NotificationBell } from './NotificationBell';
-import { IconButton, Txt, usePalette } from './ui';
+import { NotificationPreviewButton } from './NotificationPreviewButton';
+import { Txt, usePalette } from './ui';
 
 import { useLogout } from './useLogout';
 
 export const isRiderDesktop = (width: number) => Platform.OS === 'web' && width >= 1024;
 
-export function RiderHeader({ title, subtitle }: { title?: string; subtitle?: string }) {
+export function RiderHeader({ title, subtitle, trailingAction }: { title?: string; subtitle?: string; trailingAction?: ReactNode }) {
   const user = useAuthStore(state => state.user);
   const profile = useProfile();
   const { width, height } = useWindowDimensions();
@@ -67,9 +67,10 @@ export function RiderHeader({ title, subtitle }: { title?: string; subtitle?: st
           </Pressable>
         </View>}
         <View style={{ flexDirection: 'row', gap: 8, paddingTop: 3 }}>
-          <IconButton label="Rider notifications" size={actionSize} onPress={() => router.push('/rider/notifications')}><NotificationBell audience="rider" size={22} color={blue} /></IconButton>
+          {!trailingAction && <NotificationPreviewButton audience="rider" label="Rider notifications" size={actionSize} color={blue} />}
           <Pressable ref={trigger} accessibilityRole="button" accessibilityLabel="Your rider profile" accessibilityState={desktop ? { expanded: open } : undefined} onPress={profileAction}
             style={({ pressed }) => ({ width: actionSize, height: actionSize, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: palette.line, backgroundColor: pressed || open ? palette.soft : 'white' })}><UserRound size={22} color={blue} /></Pressable>
+          {trailingAction}
         </View>
         </View>
       </View>
