@@ -128,9 +128,12 @@ export function NotificationsDesign({ shopMode = false, audience }: { shopMode?:
     ? <SwipeableNotificationRow key={item.id} item={item} archived={archivedIds.includes(item.id)} pinned={pinnedIds.includes(item.id)}
         palette={palette} deleting={deleting !== null} onOpen={() => { void open(item); }} onPin={() => togglePin(inboxScope, item.id)}
         onArchive={() => setArchived(inboxScope, item.id, !archivedIds.includes(item.id))} onDelete={fullSwipe => { void remove(item, fullSwipe); }} shopName={shopName} />
-    : <View key={item.id} style={{ gap: 8 }}>
-        <NotificationCard item={item} shopName={shopName} pinned={pinnedIds.includes(item.id)} onPress={() => open(item)} />
-        {!shopMode && audience !== 'rider' && !!item.readAt && <Button title="Delete" compact outline color={palette.danger} disabled={deleting !== null} onPress={() => { void remove(item); }} />}
+    : <View key={item.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <NotificationCard style={{ flex: 1, minWidth: 0 }} item={item} shopName={shopName} pinned={pinnedIds.includes(item.id)} onPress={() => open(item)} />
+        {!shopMode && audience !== 'rider' && !!item.readAt && <Pressable accessibilityRole="button" accessibilityLabel={`Delete read notification for order ${item.transactionId}`} disabled={deleting !== null}
+          onPress={() => { void remove(item); }} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: palette.line, backgroundColor: 'white', opacity: deleting !== null ? 0.5 : 1 }}>
+          <Trash2 size={18} color={palette.danger} />
+        </Pressable>}
       </View>;
   const Inbox = shopMode ? ShopNotifications : NotificationInbox;
   if (shopMode || audience === 'rider') return <Inbox renderHeader={audience === 'rider' ? menu => <RiderHeader title="Notifications" subtitle="Your latest trip updates." trailingAction={menu} /> : undefined} items={visibleItems} allItems={notifications.data || []} archived={showArchived} setArchived={setShowArchived}

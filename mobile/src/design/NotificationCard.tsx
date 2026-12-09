@@ -1,13 +1,15 @@
-import { Pressable, View } from 'react-native';
+import { Pressable, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { Bike, Check, CheckCircle2, ClipboardCheck, Clock, PackageCheck, Pin, WashingMachine } from 'lucide-react-native';
 import type { Notification } from './useNotificationToasts';
 import { Txt, usePalette } from './ui';
 import { notificationPresentation } from './notification-presentation';
 
 const icons = { clipboard: ClipboardCheck, clock: Clock, bike: Bike, package: PackageCheck, washing: WashingMachine, check: CheckCircle2 };
-export function NotificationCard({ item, shopName, pinned, onPress, testID = `notification-${item.id}` }: {
+export function NotificationCard({ item, shopName, pinned, onPress, testID = `notification-${item.id}`, style }: {
   item: Notification; shopName?: string; pinned?: boolean; onPress: () => void; testID?: string;
+  style?: StyleProp<ViewStyle>;
 }) {
+  const { width } = useWindowDimensions();
   const palette = usePalette();
   const presentation = notificationPresentation(item);
   const Icon = icons[presentation.icon];
@@ -17,7 +19,7 @@ export function NotificationCard({ item, shopName, pinned, onPress, testID = `no
     ? date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : date.toLocaleDateString([], { month: 'short', day: 'numeric' });
   return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={`${read ? 'Read' : 'Unread'}${pinned ? ', pinned' : ''}: ${item.title}. ${item.message}. ${date.toLocaleString()}`}
     accessibilityHint="Open the related order" onPress={onPress}
-    style={({ pressed }) => ({ flexDirection: 'row', gap: 12, padding: 16, minHeight: 120, borderRadius: 18, borderWidth: 1, borderColor: palette.line, backgroundColor: pressed ? palette.soft : read ? palette.surface : 'white' })}>
+    style={({ pressed }) => [style, { flexDirection: 'row', gap: 12, padding: width >= 768 ? 14 : 16, minHeight: width >= 768 ? 96 : 112, borderRadius: 16, borderWidth: 1, borderColor: palette.line, backgroundColor: pressed ? palette.soft : read ? palette.surface : 'white' }]}>
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: presentation.background, alignItems: 'center', justifyContent: 'center' }}>
       <Icon size={23} color={presentation.foreground} />
       {read && <View style={{ position: 'absolute', bottom: -2, right: -2, backgroundColor: 'white', borderRadius: 8 }}><Check size={14} color={palette.muted} /></View>}

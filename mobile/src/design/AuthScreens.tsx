@@ -143,31 +143,31 @@ export function LoginDesign({ initialSignup = false, initialRecovery = false }: 
         >
           <ScrollView
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ padding: wide ? 32 : 12, width: "100%", flexGrow: 1, justifyContent: "center" }}
+            contentContainerStyle={{ padding: wide ? 20 : 12, width: "100%", flexGrow: 1, justifyContent: "center" }}
           >
-            <View style={{ width: "100%", maxWidth: 1120, alignSelf: "center", flexDirection: wide ? "row" : "column", borderRadius: 24, overflow: "hidden", backgroundColor: "white", borderWidth: 1, borderColor: palette.line }}>
-              <LinearGradient colors={[palette.primary, "#17346F"]} style={{ width: wide ? "46%" : "100%", minHeight: wide ? 760 : 190, padding: wide ? 40 : 24, justifyContent: "space-between", overflow: "hidden" }}>
+            <View style={{ width: "100%", maxWidth: wide ? 1280 : 1120, alignSelf: "center", flexDirection: wide ? "row" : "column", borderRadius: 24, overflow: "hidden", backgroundColor: "white", borderWidth: 1, borderColor: palette.line }}>
+              <LinearGradient colors={[palette.primary, "#17346F"]} style={{ width: wide ? "42%" : "100%", minHeight: wide ? 640 : 190, padding: wide ? 32 : 24, justifyContent: "space-between", overflow: "hidden" }}>
                 <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}><Sparkles size={16} color="#C8DEFF" /><Txt style={{ color: "#DEEBFF", fontSize: 10, letterSpacing: 2 }}>A FRESHER EVERYDAY</Txt></View>
-                <View style={{ marginTop: 24, paddingRight: wide ? 0 : 124 }}><Txt style={{ color: "white", fontSize: wide ? 46 : 24, lineHeight: wide ? 58 : 36, fontWeight: "700", letterSpacing: -1 }}>Less laundry.{'\n'}More living.</Txt>{wide && <Txt style={{ color: "#DEEBFF", lineHeight: 25, marginTop: 20 }}>Fresh clothes, trusted local shops, and pickup at your doorstep. Make room for what matters.</Txt>}</View>
-                {<View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ alignItems: "center", justifyContent: "center", height: wide ? 270 : 128, width: wide ? "100%" : 128, position: wide ? "relative" : "absolute", right: wide ? undefined : 16, bottom: wide ? undefined : 12 }}><View style={{ position: "absolute", width: wide ? 260 : 124, height: wide ? 260 : 124, borderRadius: 130, backgroundColor: "rgba(255,255,255,.08)" }} /><View style={{ width: wide ? 180 : 94, height: wide ? 206 : 108, borderRadius: wide ? 24 : 15, backgroundColor: "#EDF4FF", borderWidth: wide ? 6 : 3, borderColor: "#C8DEFF", alignItems: "center", justifyContent: "center", transform: [{ rotate: "-6deg" }] }}><WashingMachine size={wide ? 120 : 64} strokeWidth={1.2} color={palette.primary} /><View style={{ position: "absolute", right: wide ? -28 : -12, bottom: 10, padding: wide ? 12 : 7, backgroundColor: "white", borderRadius: 16 }}><Sparkles size={wide ? 28 : 18} color={palette.accent} /></View></View></View>}
+                <View style={{ marginTop: wide ? 12 : 24, paddingRight: wide ? 0 : 124 }}><Txt style={{ color: "white", fontSize: wide ? 42 : 24, lineHeight: wide ? 50 : 36, fontWeight: "700", letterSpacing: -1 }}>Less laundry.{'\n'}More living.</Txt>{wide && <Txt style={{ color: "#DEEBFF", lineHeight: 23, marginTop: 14 }}>Fresh clothes, trusted local shops, and pickup at your doorstep. Make room for what matters.</Txt>}</View>
+                {<View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ alignItems: "center", justifyContent: "center", height: wide ? 220 : 128, width: wide ? "100%" : 128, position: wide ? "relative" : "absolute", right: wide ? undefined : 16, bottom: wide ? undefined : 12 }}><View style={{ position: "absolute", width: wide ? 220 : 124, height: wide ? 220 : 124, borderRadius: 130, backgroundColor: "rgba(255,255,255,.08)" }} /><View style={{ width: wide ? 150 : 94, height: wide ? 170 : 108, borderRadius: wide ? 24 : 15, backgroundColor: "#EDF4FF", borderWidth: wide ? 6 : 3, borderColor: "#C8DEFF", alignItems: "center", justifyContent: "center", transform: [{ rotate: "-6deg" }] }}><WashingMachine size={wide ? 100 : 64} strokeWidth={1.2} color={palette.primary} /><View style={{ position: "absolute", right: wide ? -24 : -12, bottom: 10, padding: wide ? 10 : 7, backgroundColor: "white", borderRadius: 16 }}><Sparkles size={wide ? 24 : 18} color={palette.accent} /></View></View></View>}
                 {wide && <Txt style={{ color: "#DEEBFF", fontSize: 12 }}>Your laundry day, made lighter.</Txt>}
               </LinearGradient>
-              <View style={{ flex: 1, minWidth: 0, padding: wide ? 42 : 24 }}>
+              <View style={{ flex: 1, minWidth: 0, padding: wide ? 32 : 24 }}>
               <View accessible accessibilityLabel="LabaRide ? Laundry pickup and delivery" style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 8 }}>
-                <View style={{ width: 76, height: 76, borderRadius: 20, backgroundColor: palette.soft, borderWidth: 1, borderColor: palette.line, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                  <BrandMark size={64} />
+                <View style={{ width: wide ? 64 : 76, height: wide ? 64 : 76, borderRadius: 20, backgroundColor: palette.soft, borderWidth: 1, borderColor: palette.line, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                  <BrandMark size={wide ? 54 : 64} />
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <Txt style={{ color: palette.primary, fontSize: wide ? 32 : 28, fontWeight: "700", letterSpacing: -0.8 }}>LabaRide</Txt>
+                  <Txt style={{ color: palette.primary, fontSize: 28, fontWeight: "700", letterSpacing: -0.8 }}>LabaRide</Txt>
                   <Txt style={{ color: palette.muted, fontSize: 12, lineHeight: 18, marginTop: 2 }}>Laundry pickup & delivery</Txt>
                 </View>
               </View>
-              <View style={{ marginTop: 24, marginBottom: 24 }}>
-                <Txt accessibilityRole="header" style={{ fontSize: 32, fontWeight: "700", color: palette.ink, letterSpacing: -0.8 }}>{recoveringPassword ? "Forgot password?" : creatingAccount ? shopSignup ? "Create a shop owner account." : "Create an account." : "Welcome back."}</Txt>
-                <Txt style={{ color: palette.muted, marginTop: 8, lineHeight: 22 }}>{recoveringPassword ? "Enter your email to reset your password." : creatingAccount ? shopSignup ? "Create your account, then add your laundry shop details." : "Start with the basics. You can add your address when you place an order." : returnShopId ? "Sign in to continue to this laundry shop." : "Sign in to make your next laundry day easier."}</Txt>
+              <View style={{ marginTop: wide ? 14 : 24, marginBottom: wide ? 16 : 24 }}>
+                <Txt accessibilityRole="header" style={{ fontSize: wide ? 30 : 32, fontWeight: "700", color: palette.ink, letterSpacing: -0.8 }}>{recoveringPassword ? "Forgot password?" : creatingAccount ? shopSignup ? "Create your account · Step 1 of 2" : "Create an account." : "Welcome back."}</Txt>
+                <Txt style={{ color: palette.muted, marginTop: 8, lineHeight: 22 }}>{recoveringPassword ? "Enter your email to reset your password." : creatingAccount ? shopSignup ? "First, set up your sign-in details. Next, register your laundry shop." : "Start with the basics. You can add your address when you place an order." : returnShopId ? "Sign in to continue to this laundry shop." : "Sign in to make your next laundry day easier."}</Txt>
               </View>
-              <View accessibilityRole="tablist" style={{ flexDirection: "row", backgroundColor: palette.surface, borderRadius: 12, padding: 4, marginBottom: 24, borderWidth: 1, borderColor: palette.line }}>
-                {[false, true].map(signup => <Pressable key={String(signup)} accessibilityRole="tab" accessibilityState={{ selected: creatingAccount === signup }} onPress={() => { setCreatingAccount(signup); setShopSignup(false); setRecoveringPassword(false); }} style={{ flex: 1, minHeight: 44, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: creatingAccount === signup ? "white" : "transparent" }}><Txt style={{ color: creatingAccount === signup ? palette.primary : palette.muted, fontSize: 13, fontWeight: creatingAccount === signup ? "600" : "400" }}>{signup ? "Create account" : "Sign in"}</Txt></Pressable>)}
+              <View accessibilityRole="tablist" style={{ flexDirection: "row", backgroundColor: palette.surface, borderRadius: 12, padding: 5, marginBottom: wide ? 20 : 24, borderWidth: 1, borderColor: palette.line }}>
+                {[false, true].map(signup => <Pressable key={String(signup)} accessibilityRole="tab" accessibilityState={{ selected: creatingAccount === signup }} onPress={() => { setCreatingAccount(signup); setShopSignup(false); setRecoveringPassword(false); }} style={{ flex: 1, minHeight: wide ? 52 : 44, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: creatingAccount === signup ? "white" : "transparent" }}><Txt style={{ color: creatingAccount === signup ? palette.primary : palette.muted, fontSize: wide ? 15 : 13, fontWeight: creatingAccount === signup ? "600" : "400" }}>{signup ? "Create account" : "Sign in"}</Txt></Pressable>)}
               </View>
               {recoveringPassword ? <View>
                 <Field label="Email address" placeholder="you@example.com" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
@@ -200,7 +200,7 @@ export function LoginDesign({ initialSignup = false, initialRecovery = false }: 
                 busy={busy}
                 color={palette.primary}
                 round
-                style={{ marginTop: 8, minHeight: 48 }}
+                style={{ marginTop: 8, minHeight: wide ? 58 : 48 }}
               />
               <View style={[styles.between, { marginTop: 8 }]}>
                 <View style={{ flex: 1 }}>
@@ -221,7 +221,7 @@ export function LoginDesign({ initialSignup = false, initialRecovery = false }: 
                 style={[
                   styles.row,
                   styles.center,
-                  { marginTop: 24, flexWrap: "wrap", gap: 8 },
+                  { marginTop: wide ? 22 : 24, flexWrap: "wrap", gap: 8 },
                 ]}
               >
                 <Txt style={styles.muted}>Don't have an account?</Txt>
@@ -231,24 +231,29 @@ export function LoginDesign({ initialSignup = false, initialRecovery = false }: 
                   </Txt>
                 </Pressable>
               </View>
-              <View style={{ marginTop: 20, paddingTop: 20, borderTopWidth: 1, borderTopColor: '#E4E9F2', gap: 8 }}>
+              {wide ? <View style={{ marginTop: 22, paddingTop: 18, borderTopWidth: 1, borderTopColor: '#E4E9F2', flexDirection: 'row', alignItems: 'stretch', gap: 14 }}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Apply as a Rider" onPress={() => router.push('/(auth)/rider-signup' as Href)} style={({ pressed }) => ({ flex: 1, minHeight: 72, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 16, borderRadius: 14, backgroundColor: pressed ? palette.soft : '#F5F8FD', borderWidth: 1, borderColor: palette.line })}><Bike size={22} color={palette.primary} /><Txt style={{ color: palette.primary, fontSize: 15, fontWeight: '600' }}>Apply as a Rider</Txt><ArrowRight size={18} color={palette.primary} /></Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel="Register a laundry shop. First create an account, then set up your shop." onPress={() => { setCreatingAccount(true); setShopSignup(true); setRecoveringPassword(false); }} style={({ pressed }) => ({ flex: 1, minHeight: 84, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 16, borderRadius: 14, backgroundColor: pressed ? palette.soft : '#F5F8FD', borderWidth: 1, borderColor: palette.line })}><Store size={22} color={palette.primary} /><View style={{ flexShrink: 1, gap: 3 }}><Txt style={{ color: palette.primary, fontSize: 15, fontWeight: '600' }}>Register a laundry shop</Txt><Txt style={{ color: palette.muted, fontSize: 12 }}>Create an account first, then set up your shop</Txt></View><ArrowRight size={18} color={palette.primary} /></Pressable>
+              </View> : <><View style={{ marginTop: 20, paddingTop: 20, borderTopWidth: 1, borderTopColor: '#E4E9F2', gap: 8 }}>
               <Pressable accessibilityRole="button" accessibilityLabel="Apply as a Rider"
                 onPress={() => router.push('/(auth)/rider-signup' as Href)}
-                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14,
+                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: wide ? 10 : 14,
                   borderRadius: 14, borderWidth: 1, borderColor: '#DCE5F5', backgroundColor: pressed ? '#E7EEFB' : '#F6F8FC' })}>
-                <View style={{ width: 38, height: 38, flexShrink: 0, borderRadius: 11, backgroundColor: '#E9EFFF', alignItems: 'center', justifyContent: 'center' }}><Bike size={21} color="#2457AD" /></View>
+                <View style={{ width: wide ? 34 : 38, height: wide ? 34 : 38, flexShrink: 0, borderRadius: 11, backgroundColor: '#E9EFFF', alignItems: 'center', justifyContent: 'center' }}><Bike size={21} color="#2457AD" /></View>
                 <View style={{ flex: 1, minWidth: 0, gap: 3 }}><Txt style={{ color: '#2457AD', fontSize: 14, fontWeight: '600' }}>Apply as a Rider</Txt><Txt style={{ color: '#626B7D', fontSize: 12, lineHeight: 18 }}>Join our pickup and delivery team</Txt></View>
                 <ArrowRight size={18} color="#2457AD" style={{ flexShrink: 0 }} />
               </Pressable>
               </View>
               </>}
-              <View style={{ gap: 10, marginTop: 18 }}>
-                <Pressable accessibilityRole="button" accessibilityLabel="Register a laundry shop" onPress={() => { setCreatingAccount(true); setShopSignup(true); setRecoveringPassword(false); }} style={{ minHeight: 48, flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: palette.line }}>
-                  <Store size={19} color={palette.primary} /><Txt style={{ color: palette.primary, fontWeight: "600" }}>Register a laundry shop</Txt>
+              {wide && <Pressable accessibilityRole="button" onPress={() => router.replace('/(user)/home')} style={{ alignSelf: 'center', minHeight: 44, justifyContent: 'center', marginTop: 4 }}><Txt style={{ color: palette.muted, fontSize: 13 }}>Browse shops without an account</Txt></Pressable>}
+              {!wide && <View style={{ gap: 8, marginTop: 18 }}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Register a laundry shop. First create an account, then set up your shop." onPress={() => { setCreatingAccount(true); setShopSignup(true); setRecoveringPassword(false); }} style={{ minHeight: 68, flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: palette.line }}>
+                  <Store size={19} color={palette.primary} /><View style={{ flex: 1, gap: 3 }}><Txt style={{ color: palette.primary, fontWeight: "600" }}>Register a laundry shop</Txt><Txt style={{ color: palette.muted, fontSize: 12 }}>Create an account first, then set up your shop</Txt></View>
                 </Pressable>
                 <Pressable accessibilityRole="button" onPress={() => router.replace("/(user)/home")} style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }}><Txt style={{ color: palette.muted, fontSize: 13 }}>Browse shops without an account</Txt></Pressable>
-              </View>
-              <Txt style={{ textAlign: "center", color: palette.muted, fontSize: 11, marginTop: 24, paddingTop: 18, borderTopWidth: 1, borderTopColor: palette.line }}>Fresh clothes. More time for you.</Txt>
+              </View>}
+              </>}
+              {!wide && <Txt style={{ textAlign: "center", color: palette.muted, fontSize: 11, marginTop: 24, paddingTop: 18, borderTopWidth: 1, borderTopColor: palette.line }}>Fresh clothes. More time for you.</Txt>}
               </View>
             </View>
           </ScrollView>

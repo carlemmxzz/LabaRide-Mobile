@@ -211,6 +211,17 @@ Live coordinates are available only to that order's customer and admins. Apply
 `20261024020000_rider_location` with `npm run prisma:deploy` and regenerate Prisma
 before deploying the API. Physical-device GPS still needs a phone test.
 
+After a rider reports clean-laundry delivery, customers can confirm receipt
+immediately. If they do not respond, the order is automatically confirmed after
+24 hours, with a reminder one hour before the deadline. Reporting a delivery issue
+pauses automatic confirmation until an administrator resolves it. Apply the additive
+`20261209000000_delivery_receipt_timeout` migration with `npm run prisma:deploy`,
+regenerate Prisma Client, then deploy the server and app together. The server checks
+deadlines every minute and resumes checking after a restart.
+Customers can also report missing, damaged or switched clothes for 48 hours after
+the rider records delivery, even if the order was already confirmed or auto-confirmed.
+Apply `20261209010000_post_delivery_issue_window` before deploying this extension.
+
 ## Measured weight photos
 
 For managed delivery orders, shops must attach a clear scale photo and explanation

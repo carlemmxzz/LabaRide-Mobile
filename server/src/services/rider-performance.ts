@@ -1,5 +1,5 @@
 import { stageEarnings } from './delivery-fees';
-type Event = { action: string; toStatus: string; actorId: number; createdAt: Date; detail?: string | null };
+type Event = { action: string; toStatus: string; actorId: number | null; createdAt: Date; detail?: string | null };
 export type PerformanceJob = { id: number; riderId: number; transactionId: number; stage: string; status: string;
   createdAt: Date; updatedAt: Date; acceptedAt?: Date | null; completedAt?: Date | null;
   transaction: { orderReference?: string; kiloAmount: unknown; deliveryPricing?: unknown; shop: { shopName: string }; events: Event[] } };
