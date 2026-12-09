@@ -18,12 +18,19 @@ import { withUserPhoto } from '../utils/user-profile';
 import type { Server } from 'socket.io';
 
 const idSchema = z.coerce.number().int().positive();
+const receiptConfirmationDelayMs = 24 * 60 * 60 * 1000;
 const noteSchema = z.string().trim().min(5).max(1000);
 const actor = (req: AuthRequest) => req.user!.userId;
 async function requireCompletionPhoto(tx: Prisma.TransactionClient, job: { id: number; transactionId?: number; riderId: number; stage: string }, transactionId: number) {
   const kind = job.stage === 'Pickup' ? 'ShopDropoff' : 'CustomerDelivery';
   const proof = await tx.riderHandoverPhoto.findFirst({ where: { transactionId, assignmentId: job.id, riderId: job.riderId, kind }, select: { id: true } });
   if (!proof) fail(job.stage === 'Pickup' ? 'Save a photo of the laundry handed over to the shop before completing this trip.' : 'Save a photo of the laundry handed over to the customer before completing this trip.', 400);
+}
+async function requireTripPhotos(tx: Prisma.TransactionClient, job: { id: number; riderId: number; stage: string }, transactionId: number) {
+  const kinds = job.stage === 'Pickup' ? ['CustomerPickup', 'ShopDropoff'] : ['ShopCollection', 'CustomerDelivery'];
+  const photos = await tx.riderHandoverPhoto.findMany({ where: { transactionId, assignmentId: job.id, riderId: job.riderId, kind: { in: kinds } }, select: { kind: true } });
+  const missing = kinds.find(kind => !photos.some(photo => photo.kind === kind));
+  if (missing) fail(`Save the Step ${kinds.indexOf(missing) + 1} handover photo (${missing === 'CustomerPickup' ? 'received from customer' : missing === 'ShopDropoff' ? 'handed over to shop' : missing === 'ShopCollection' ? 'received from shop' : 'handed over to customer'}) before completing this trip.`, 400);
 }
 function emit(req: AuthRequest) { (req.app.get('io') as Server | undefined)?.emit('operations_update', {}); }
 const riderSelect = { id: true, name: true, email: true, phone: true } as const;
@@ -184,10 +191,11 @@ export class DeliveryController {
       const jobs = await prisma.deliveryAssignment.findMany({ where: { riderId: actor(req) }, include: { transaction: { include: { shop: true, assignments: true, events: { where: { action: { in: ['HandoffArrived', 'HandoffReleased'] } } } } } }, orderBy: { createdAt: 'desc' } });
       return sendSuccess(res, { rider, jobs: jobs.map(({ transaction: order, liveLatitude, liveLongitude, liveAccuracy, locationCapturedAt, locationReceivedAt, locationSharing, locationSession, ...job }) => {
         const contactAllowed = job.status === 'Accepted';
+        const orderDetailsAllowed = ['Accepted', 'Completed'].includes(job.status);
         const customer = job.stage === 'Pickup' ? collectionPoint(order) : order;
         return { ...job, earnings: ['Offered', 'Accepted', 'Completed'].includes(job.status) ? stageEarnings(order.deliveryPricing, job.stage) : 0, order: { id: order.id, orderReference: order.orderReference, version: order.workflowVersion, status: order.workflowStatus, serviceName: order.serviceName, kiloAmount: order.kiloAmount,
-          scheduledDate: order.scheduledDate, scheduledTime: order.scheduledTime, requestedPickupAt: job.stage === 'Pickup' ? order.requestedPickupAt : null, totalAmount: contactAllowed ? order.totalAmount : undefined,
-          paymentMethod: contactAllowed ? order.paymentMethod : undefined,
+          scheduledDate: order.scheduledDate, scheduledTime: order.scheduledTime, requestedPickupAt: job.stage === 'Pickup' ? order.requestedPickupAt : null, totalAmount: orderDetailsAllowed ? order.totalAmount : undefined,
+          paymentMethod: orderDetailsAllowed ? order.paymentMethod : undefined,
           handoff: contactAllowed ? handoffState(order, order.events) : undefined,
           customer: contactAllowed ? { name: order.userName, phone: order.userPhone, address: addressText(customer), latitude: customer.latitude, longitude: customer.longitude, instructions: customer.dropoff_instructions, notes: order.notes, accessCode: customer.access_code } : { address: [order.city, order.state_province].filter(Boolean).join(', ') },
           shop: { name: order.shop.shopName, address: addressText(order.shop), latitude: order.shop.latitude, longitude: order.shop.longitude, phone: contactAllowed ? order.shop.contactNumber : undefined },
@@ -333,7 +341,10 @@ export class DeliveryController {
         if (order.workflowVersion !== body.expectedVersion) fail('Order changed. Refresh and try again.');
         const partner = order.shop.userId === actor(req) && order.shop.approvalStatus === 'Approved';
         const customer = order.userId === actor(req);
-        if (['Completed', 'Cancelled'].includes(order.workflowStatus!)) fail('Order is closed');
+        const postDeliveryIssue = body.action === 'issue' && customer && order.workflowStatus === 'Completed'
+          && !!order.deliveryIssueDeadlineAt && order.deliveryIssueDeadlineAt > new Date();
+        const adminIssueResolution = body.action === 'resolveIssue' && req.user!.isAdmin && order.workflowStatus === 'Completed';
+        if (['Completed', 'Cancelled'].includes(order.workflowStatus!) && !postDeliveryIssue && !adminIssueResolution) fail('Order is closed');
         const job = order.assignments.find(item => item.riderId === actor(req) && item.status === 'Accepted');
         let to: string;
         if (body.action === 'completeTrip') {
@@ -342,7 +353,7 @@ export class DeliveryController {
             ? ['PickupAccepted', 'PickupEnRoute', 'LaundryPickedUp']
             : job.stage === 'Delivery' ? ['DeliveryAccepted', 'CleanLaundryCollected', 'OutForDelivery'] : [];
           if (!eligible.includes(order.workflowStatus!)) fail('This trip is not ready for completion. Refresh your jobs.');
-          await requireCompletionPhoto(tx, job, id);
+          await requireTripPhotos(tx, job, id);
           await tx.deliveryAssignment.update({ where: { id: job.id }, data: { status: 'Completed', completedAt: new Date(), ...clearedRiderLocation } });
           await changeState(tx, order, actor(req), 'TripCompleted', job.stage === 'Pickup' ? 'AtPartner' : 'Delivered',
             job.stage === 'Pickup' ? 'Rider reported handover at the shop. Shop receipt is pending.' : 'Rider reported handover to the customer. Customer receipt is pending.', job.riderId);
@@ -396,7 +407,9 @@ export class DeliveryController {
         } else if (body.action === 'confirmReceipt') {
           if (!customer) fail('Only the customer can confirm receipt', 403);
           if (order.workflowStatus !== 'Delivered') fail('Delivery must be confirmed by the rider first');
+          if (order.receiptConfirmationPausedAt) fail('A delivery issue is under review. Receipt confirmation is paused until it is resolved.');
           to = 'Completed';
+          await tx.transaction.update({ where: { id }, data: { receiptConfirmationDueAt: null, receiptConfirmationPausedAt: null } });
         } else if (body.action === 'cancel') {
           if (!req.user!.isAdmin && !partner && !customer) fail('Cancellation access denied', 403);
           if (!body.note) fail('A cancellation reason is required', 400);
@@ -413,11 +426,17 @@ export class DeliveryController {
         } else if (body.action === 'resolveIssue') {
           if (!req.user!.isAdmin) fail('Only an administrator can resolve operational issues', 403);
           if (!body.note) fail('Record how the issue was resolved', 400);
+          if (order.workflowStatus === 'Delivered') await tx.transaction.update({ where: { id }, data: { receiptConfirmationPausedAt: null,
+            receiptConfirmationDueAt: new Date(Date.now() + receiptConfirmationDelayMs), receiptReminderSentAt: null } });
           to = order.workflowStatus!;
         } else if (body.action === 'issue') {
-          if (!job && !partner && !req.user!.isAdmin) fail('Only the assigned rider, partner or admin can report an issue', 403);
+          if (!job && !partner && !customer && !req.user!.isAdmin) fail('Only the customer, assigned rider, partner or admin can report an issue', 403);
           if (!body.note) fail('Describe the issue', 400);
           await recordEvent(tx, order, actor(req), 'IssueReported', order.workflowStatus!, body.note, job?.riderId);
+          if (order.workflowStatus === 'Delivered' && customer && (!order.deliveryIssueDeadlineAt || order.deliveryIssueDeadlineAt <= new Date())) fail('The delivery issue reporting window has ended. Contact the shop or support for help.');
+          if (customer && order.workflowStatus === 'Completed' && !postDeliveryIssue) fail('The delivery issue reporting window has ended. Contact the shop or support for help.');
+          if (order.workflowStatus === 'Delivered' || postDeliveryIssue) await tx.transaction.update({ where: { id }, data: {
+            ...(order.workflowStatus === 'Delivered' ? { receiptConfirmationPausedAt: new Date() } : {}), workflowVersion: { increment: 1 } } });
           return;
         } else if (body.action === 'updateWeight') {
           if (!partner) fail('Only this laundry partner can update weight', 403);

@@ -249,6 +249,10 @@ model Transaction {
   readyAt DateTime? @map("ready_at") @db.Timestamptz(3)
   completedAt DateTime? @map("completed_at") @db.Timestamptz(3)
   cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  receiptConfirmationDueAt DateTime? @map("receipt_confirmation_due_at") @db.Timestamptz(3)
+  receiptConfirmationPausedAt DateTime? @map("receipt_confirmation_paused_at") @db.Timestamptz(3)
+  receiptReminderSentAt DateTime? @map("receipt_reminder_sent_at") @db.Timestamptz(3)
+  deliveryIssueDeadlineAt DateTime? @map("delivery_issue_deadline_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   // Legacy schedules remain readable; new bookings use requestedPickupAt and ready estimates.
   scheduledDate   DateTime?         @map("scheduled_date") @db.Date
@@ -413,14 +417,14 @@ model DeliveryAssignment {
 model OrderEvent {
   id Int @id @default(autoincrement())
   transactionId Int @map("transaction_id")
-  actorId Int @map("actor_id")
+  actorId Int? @map("actor_id")
   action String
   fromStatus String? @map("from_status")
   toStatus String @map("to_status")
   detail String?
   createdAt DateTime @default(now()) @map("created_at")
   transaction Transaction @relation(fields: [transactionId], references: [id])
-  actor User @relation(fields: [actorId], references: [id])
+  actor User? @relation(fields: [actorId], references: [id])
   @@index([transactionId, createdAt])
   @@map("order_events")
 }

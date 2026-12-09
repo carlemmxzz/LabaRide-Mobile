@@ -17,8 +17,13 @@ function fixture(status = 'PickupEnRoute', stage = 'Pickup') {
   db.user = { findMany: async () => [{ id: 4 }] };
   db.notification = { createMany: async ({ data }) => { notifications.push(...data); } };
   db.deliveryAssignment = { update: async ({ data }) => Object.assign(order.assignments[0], data) };
-  const photos = [{ id: 1, transactionId: order.id, assignmentId: 10, riderId: 3, kind: stage === 'Pickup' ? 'ShopDropoff' : 'CustomerDelivery' }];
-  db.riderHandoverPhoto = { findFirst: async ({ where }) => photos.find(photo => Object.entries(where).every(([key, value]) => photo[key] === value)) || null };
+  const photos = (stage === 'Pickup' ? ['CustomerPickup', 'ShopDropoff'] : ['ShopCollection', 'CustomerDelivery'])
+    .map((kind, index) => ({ id: index + 1, transactionId: order.id, assignmentId: 10, riderId: 3, kind }));
+  const matches = (photo, where) => Object.entries(where).every(([key, value]) => key === 'kind' && value?.in ? value.in.includes(photo[key]) : photo[key] === value);
+  db.riderHandoverPhoto = {
+    findFirst: async ({ where }) => photos.find(photo => matches(photo, where)) || null,
+    findMany: async ({ where }) => photos.filter(photo => matches(photo, where)),
+  };
   async function act(userId, action, version = order.workflowVersion, extra = {}) {
     let error;
     const req = { params: { id: '47' }, body: { action, expectedVersion: version, ...extra }, user: { userId, isRider: userId === 3, isAdmin: userId === 4 }, app: { get: () => undefined } };
@@ -29,19 +34,21 @@ function fixture(status = 'PickupEnRoute', stage = 'Pickup') {
   return { order, events, notifications, act, photos };
 }
 
-test('completion requires a saved destination photo for this exact order, assignment and rider', async () => {
+test('completion requires both ordered handover photos for this exact order, assignment and rider', async () => {
   for (const stage of ['Pickup', 'Delivery']) {
     const f = fixture(stage === 'Pickup' ? 'PickupAccepted' : 'DeliveryAccepted', stage);
-    const valid = { ...f.photos[0] };
+    const valid = f.photos.map(photo => ({ ...photo }));
     f.photos.length = 0;
     assert.equal((await f.act(3, 'completeTrip')).statusCode, 400);
-    for (const changed of [{ kind: stage === 'Pickup' ? 'CustomerPickup' : 'ShopCollection' }, { assignmentId: 99 }, { riderId: 99 }, { transactionId: 99 }]) {
-      f.photos[0] = { ...valid, ...changed };
+    f.photos.push(valid[1]);
+    assert.equal((await f.act(3, 'completeTrip')).statusCode, 400);
+    for (const changed of [{ kind: stage === 'Pickup' ? 'ShopDropoff' : 'CustomerDelivery' }, { assignmentId: 99 }, { riderId: 99 }, { transactionId: 99 }]) {
+      f.photos[0] = { ...valid[0], ...changed };
       assert.equal((await f.act(3, 'completeTrip')).statusCode, 400);
       assert.equal(f.order.assignments[0].status, 'Accepted');
       assert.equal(f.events.length, 0);
     }
-    f.photos[0] = valid;
+    f.photos.splice(0, f.photos.length, ...valid);
     assert.equal(await f.act(3, 'completeTrip'), undefined);
     assert.equal(f.order.assignments[0].status, 'Completed');
   }

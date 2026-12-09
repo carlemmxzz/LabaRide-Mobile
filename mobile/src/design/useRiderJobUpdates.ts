@@ -7,6 +7,7 @@ import { useAuthStore } from "../store/authStore";
 import { toast } from "./toast-service";
 import { riderJobKey, unseenRiderJobs } from "./rider-job-updates";
 import { useRiderJobSeenStore } from "../store/riderJobSeenStore";
+import { socketService } from "../services/socket.service";
 import type { JobBoard } from "./RiderAvailableJobs";
 
 export function useAvailableRiderJobs(enabled = true, poll = false) {
@@ -39,6 +40,10 @@ export function useRiderJobUpdates(enabled: boolean) {
     if (Platform.OS === "web") document.addEventListener("visibilitychange", update);
     return () => { live = false; subscription.remove(); if (Platform.OS === "web") document.removeEventListener("visibilitychange", update); };
   }, [enabled, userId, query.refetch]);
+  useEffect(() => {
+    if (!enabled) return;
+    return socketService.onOperationsUpdate(() => { void query.refetch(); });
+  }, [enabled, query.refetch]);
   useEffect(() => {
     if (!enabled || !userId || !hydrated || !query.data?.rider.online || query.isError || query.isFetching || resuming.current || !foreground()) return;
     const fresh = unseenRiderJobs(query.data.jobs, seen).filter(job => !announced?.[riderJobKey(job)]);

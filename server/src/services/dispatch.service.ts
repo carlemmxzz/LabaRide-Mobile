@@ -18,6 +18,8 @@ export const AUTOMATIC_DISPATCH_ENABLED = false;
 export const confirmationCode = () => String(randomInt(100000, 1000000));
 export const openAssignments = ['Offered', 'Accepted'];
 export const claimableStatuses = ['PickupQueued', 'ReadyForDelivery'];
+const receiptConfirmationDelayMs = 24 * 60 * 60 * 1000;
+const deliveryIssueWindowMs = 48 * 60 * 60 * 1000;
 export const jobTransitions: Record<string, { from: string; to: string; stage: string; done?: boolean }> = {
   enRoute: { from: 'PickupAccepted', to: 'PickupEnRoute', stage: 'Pickup' },
   pickedUp: { from: 'PickupEnRoute', to: 'LaundryPickedUp', stage: 'Pickup' },
@@ -50,7 +52,7 @@ export async function lockOrder(tx: Prisma.TransactionClient, id: number) {
   return order;
 }
 
-export async function recordEvent(tx: Prisma.TransactionClient, order: { id: number; orderReference?: string; userId: number; shop: { userId: number }; workflowStatus: string | null }, actorId: number, action: string, to: string, detail?: string, riderId?: number) {
+export async function recordEvent(tx: Prisma.TransactionClient, order: { id: number; orderReference?: string; userId: number; shop: { userId: number }; workflowStatus: string | null }, actorId: number | null, action: string, to: string, detail?: string, riderId?: number) {
   await tx.orderEvent.create({ data: { transactionId: order.id, actorId, action, fromStatus: order.workflowStatus, toStatus: to, detail } });
   const admins = await tx.user.findMany({ where: { isAdmin: true }, select: { id: true } });
   const recipients = [
@@ -64,7 +66,7 @@ export async function recordEvent(tx: Prisma.TransactionClient, order: { id: num
   })) });
 }
 
-export async function changeState(tx: Prisma.TransactionClient, order: Awaited<ReturnType<typeof lockOrder>>, actorId: number, action: string, to: string, detail?: string, riderId?: number) {
+export async function changeState(tx: Prisma.TransactionClient, order: Awaited<ReturnType<typeof lockOrder>>, actorId: number | null, action: string, to: string, detail?: string, riderId?: number) {
   const now = new Date();
   const timing = (to === 'Processing' || to === 'Washing' || to === 'Drying') && !order.processingTimingCapturedAt
     ? serviceProcessingTimes(order.serviceName, await tx.shopService.findMany({ where: { shopId: order.shopId }, select: serviceTimingSelection })) : undefined;
@@ -83,6 +85,8 @@ export async function changeState(tx: Prisma.TransactionClient, order: Awaited<R
     ...(['ReadyForDelivery', 'ReadyForCollection'].includes(to) && !order.readyAt ? { readyAt: new Date() } : {}),
     ...(to === 'Completed' && !order.completedAt ? { completedAt: new Date() } : {}),
     ...(to === 'Cancelled' && !order.cancelledAt ? { cancelledAt: new Date() } : {}),
+    ...(to === 'Delivered' ? { receiptConfirmationDueAt: new Date(now.getTime() + receiptConfirmationDelayMs), receiptConfirmationPausedAt: null, receiptReminderSentAt: null, deliveryIssueDeadlineAt: new Date(now.getTime() + deliveryIssueWindowMs) } : {}),
+    ...(to === 'Completed' ? { receiptConfirmationDueAt: null, receiptConfirmationPausedAt: null } : {}),
   } });
   await recordEvent(tx, order, actorId, action, to, detail, riderId);
 }
