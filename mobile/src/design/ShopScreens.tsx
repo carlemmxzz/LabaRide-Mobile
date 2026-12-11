@@ -165,17 +165,6 @@ export function RegisterShopDesign() {
         <FormError error={error} />
         <ShopRequirementsPanel shopId={owned.data.id} />
       </> : !owned.isLoading && !owned.error && <>
-<<<<<<< HEAD
-        <Txt style={[styles.muted, { marginBottom: 20 }]}>Save your shop details, then upload DTI or SEC registration, TIN proof, and a Mayor’s Permit. An admin must verify your documents and approve the shop before it goes live.</Txt>
-        <Section title="Shop Information" />
-        {[["shopName", "Shop Name *"], ["contactNumber", "Contact Number *"]].map(([key, label]) =>
-          <Field key={key} label={label} keyboardType={key === "contactNumber" ? "phone-pad" : "default"} value={values[key]} onChangeText={value => setValues(current => ({ ...current, [key]: value }))} />)}
-        <Section title="Shop Address" />
-        <AddressFields values={values} setValues={setValues} />
-        <Txt style={styles.muted}>The map pin is optional when you submit your application, but an admin must review it before approving your shop.</Txt>
-        <Section title="Business Hours" />
-        <View style={styles.row}>
-=======
         <Card style={{ gap: 8, backgroundColor: applicationPalette.soft, borderColor: applicationPalette.line }}>
           <Txt style={{ color: applicationPalette.primary, fontSize: 12, fontWeight: '700', letterSpacing: 0.5 }}>STEP 1 - SHOP DETAILS</Txt>
           <Txt style={{ color: applicationPalette.muted, lineHeight: 21 }}>After saving these details, upload your DTI or SEC registration, TIN proof, and Mayor's Permit. Your shop goes live after admin approval.</Txt>
@@ -184,7 +173,7 @@ export function RegisterShopDesign() {
           <Section title="Shop Information" />
           <View style={{ flexDirection: wideApplication ? 'row' : 'column', gap: wideApplication ? 16 : 0, alignItems: 'flex-start' }}>
             {[ ["shopName", "Shop Name *"], ["contactNumber", "Contact Number *"]].map(([key, label]) =>
-              <View key={key} style={{ flex: 1, width: wideApplication ? undefined : '100%', minWidth: 0 }}><Field label={label} value={values[key]} onChangeText={value => setValues(current => ({ ...current, [key]: value }))} /></View>)}
+              <View key={key} style={{ flex: 1, width: wideApplication ? undefined : '100%', minWidth: 0 }}><Field label={label} keyboardType={key === "contactNumber" ? "phone-pad" : "default"} value={values[key]} onChangeText={value => setValues(current => ({ ...current, [key]: value }))} /></View>)}
           </View>
         </Card>
         <Card style={{ gap: 14 }}>
@@ -195,7 +184,6 @@ export function RegisterShopDesign() {
         <Card style={{ gap: 14 }}>
           <Section title="Business Hours" />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
->>>>>>> d8c0f022df0ece90680b3b9b06968c9c0fc5b9ea
           {[["openingTime", "Opening Time *", "08:00"], ["closingTime", "Closing Time *", "18:00"]].map(([key, label, initialValue]) =>
             <View key={key} style={{ flex: 1, minWidth: wideApplication ? 220 : 140 }}><PickerField label={label} mode="time" value={values[key]} initialValue={initialValue}
               onChange={value => setValues(current => ({ ...current, [key]: value }))} /></View>)}

@@ -145,20 +145,15 @@ export function LoginDesign({ initialSignup = false, initialRecovery = false }: 
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ padding: wide ? 20 : 12, width: "100%", flexGrow: 1, justifyContent: "center" }}
           >
-<<<<<<< HEAD
-            <View style={{ width: "100%", maxWidth: 1120, alignSelf: "center", marginBottom: 8 }}>
+            <View style={{ width: "100%", maxWidth: wide ? 1280 : 1120, alignSelf: "center", marginBottom: 8 }}>
               <Pressable accessibilityRole="button" onPress={() => transition.navigate(() => router.dismissTo("/(onboarding)/welcome"), "welcome")}
                 style={({ pressed }) => ({ alignSelf: "flex-start", minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: pressed ? palette.soft : "transparent" })}>
                 <ArrowLeft size={18} color={palette.primary} />
                 <Txt style={{ color: palette.primary, fontWeight: "600" }}>Back to home</Txt>
               </Pressable>
             </View>
-            <View style={{ width: "100%", maxWidth: 1120, alignSelf: "center", flexDirection: wide ? "row" : "column", borderRadius: 24, overflow: "hidden", backgroundColor: "white", borderWidth: 1, borderColor: palette.line }}>
-              <LinearGradient colors={[palette.primary, "#17346F"]} style={{ width: wide ? "46%" : "100%", minHeight: wide ? 760 : 190, padding: wide ? 40 : 24, justifyContent: "space-between", overflow: "hidden" }}>
-=======
             <View style={{ width: "100%", maxWidth: wide ? 1280 : 1120, alignSelf: "center", flexDirection: wide ? "row" : "column", borderRadius: 24, overflow: "hidden", backgroundColor: "white", borderWidth: 1, borderColor: palette.line }}>
               <LinearGradient colors={[palette.primary, "#17346F"]} style={{ width: wide ? "42%" : "100%", minHeight: wide ? 640 : 190, padding: wide ? 32 : 24, justifyContent: "space-between", overflow: "hidden" }}>
->>>>>>> d8c0f022df0ece90680b3b9b06968c9c0fc5b9ea
                 <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}><Sparkles size={16} color="#C8DEFF" /><Txt style={{ color: "#DEEBFF", fontSize: 10, letterSpacing: 2 }}>A FRESHER EVERYDAY</Txt></View>
                 <View style={{ marginTop: wide ? 12 : 24, paddingRight: wide ? 0 : 124 }}><Txt style={{ color: "white", fontSize: wide ? 42 : 24, lineHeight: wide ? 50 : 36, fontWeight: "700", letterSpacing: -1 }}>Less laundry.{'\n'}More living.</Txt>{wide && <Txt style={{ color: "#DEEBFF", lineHeight: 23, marginTop: 14 }}>Fresh clothes, trusted local shops, and pickup at your doorstep. Make room for what matters.</Txt>}</View>
                 {<View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ alignItems: "center", justifyContent: "center", height: wide ? 220 : 128, width: wide ? "100%" : 128, position: wide ? "relative" : "absolute", right: wide ? undefined : 16, bottom: wide ? undefined : 12 }}><View style={{ position: "absolute", width: wide ? 220 : 124, height: wide ? 220 : 124, borderRadius: 130, backgroundColor: "rgba(255,255,255,.08)" }} /><View style={{ width: wide ? 150 : 94, height: wide ? 170 : 108, borderRadius: wide ? 24 : 15, backgroundColor: "#EDF4FF", borderWidth: wide ? 6 : 3, borderColor: "#C8DEFF", alignItems: "center", justifyContent: "center", transform: [{ rotate: "-6deg" }] }}><WashingMachine size={wide ? 100 : 64} strokeWidth={1.2} color={palette.primary} /><View style={{ position: "absolute", right: wide ? -24 : -12, bottom: 10, padding: wide ? 10 : 7, backgroundColor: "white", borderRadius: 16 }}><Sparkles size={wide ? 24 : 18} color={palette.accent} /></View></View></View>}
