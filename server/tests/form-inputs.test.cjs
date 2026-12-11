@@ -24,6 +24,22 @@ test('birthdate updates reject invalid calendar dates and preserve valid leap da
 const shop = { shopName: 'Test Laundry', contactNumber: '09123456789',
   address_line_1: '12 Main Street', city: 'Naga', state_province: 'Camarines Sur',
   postal_code: '4400', country: 'Philippines', address_type: 'Work' };
+
+test('profile and shop contact numbers accept at most 11 digits', () => {
+  for (const phone of ['09123456789', '1234567890', '091234567890', '091234a6789']) {
+    const valid = /^\d{1,11}$/.test(phone);
+    assert.equal(updateUserSchema.safeParse({ body: { phone } }).success, valid);
+    assert.equal(registerShopSchema.safeParse({ body: { ...shop, contactNumber: phone, openingTime: '08:00', closingTime: '18:00' } }).success, valid);
+  }
+});
+
+test('profiles accept the four available gender choices', () => {
+  for (const gender of ['Male', 'Female', 'Non-binary', 'Prefer not to say']) {
+    assert.equal(updateUserSchema.safeParse({ body: { gender } }).success, true);
+  }
+  assert.equal(updateUserSchema.safeParse({ body: { gender: 'Males' } }).success, false);
+});
+
 test('business hours support picked, legacy, and overnight hours; malformed times are rejected', () => {
   for (const [openingTime, closingTime] of [['8:00 AM', '6:00 PM'], ['08:00', '18:00'], ['10:00 PM', '4:00 AM'], ['12:00 AM', '12:00 PM']]) {
     assert.equal(registerShopSchema.safeParse({ body: { ...shop, openingTime, closingTime } }).success, true);

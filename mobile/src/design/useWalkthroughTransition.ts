@@ -2,16 +2,17 @@ import { useLayoutEffect, useRef } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, useWindowDimensions } from "react-native";
 import { router, useIsFocused } from "expo-router";
 
-type Screen = "welcome" | "walkthrough" | "login" | "shops";
+type Screen = "welcome" | "walkthrough" | "login" | "home" | "shops";
 let arriving: Screen | undefined;
 let returnToHero = false;
 let pendingView: { destination: Screen; ready: () => void } | undefined;
 
-const usesStackPush = (screen: Screen) => screen === "login" || screen === "shops";
+const usesStackPush = (screen: Screen) => screen === "login" || screen === "home";
 
 function animateWebNavigation(screen: Screen, destination: Screen, open: () => void) {
   const root = document.documentElement;
-  root.dataset.walkthroughSlide = usesStackPush(destination) ? "stack" : screen === "welcome" ? "down" : "up";
+  const returningFromLogin = screen === "login" && destination === "welcome";
+  root.dataset.walkthroughSlide = returningFromLogin ? "stack-return" : usesStackPush(destination) ? "stack" : screen === "welcome" ? "down" : "up";
   const transition = document.startViewTransition(() => new Promise<void>(resolve => {
     const ready = () => {
       window.clearTimeout(timeout);
@@ -26,11 +27,13 @@ function animateWebNavigation(screen: Screen, destination: Screen, open: () => v
     pendingView = undefined;
   };
   void transition.ready.then(() => {
-    if (usesStackPush(destination)) {
-      const timing = { duration: 640, easing: "cubic-bezier(.32,.72,0,1)", fill: "both" } as const;
-      root.animate([{ transform: "translateX(0)", filter: "brightness(1)" }, { transform: "translateX(-28%)", filter: "brightness(.84)" }],
+    if (usesStackPush(destination) || returningFromLogin) {
+      const timing = { duration: 640, easing: returningFromLogin ? "cubic-bezier(1,0,.68,.28)" : "cubic-bezier(.32,.72,0,1)", fill: "both" } as const;
+      const landing = [{ transform: "translateX(0)" }, { transform: "translateX(-28%)" }];
+      const panel = [{ transform: "translateX(100%)" }, { transform: "translateX(0)" }];
+      root.animate(returningFromLogin ? panel.reverse() : landing,
         { ...timing, pseudoElement: "::view-transition-old(root)" });
-      root.animate([{ transform: "translateX(100%)" }, { transform: "translateX(0)" }],
+      root.animate(returningFromLogin ? landing.reverse() : panel,
         { ...timing, pseudoElement: "::view-transition-new(root)" });
       return;
     }
@@ -98,9 +101,10 @@ export function useWalkthroughTransition(screen: Screen) {
     leaving.current = true;
     withMotion(reduced => {
       if (!mounted.current) return;
+      const returningFromLogin = screen === "login" && destination === "welcome";
       const commit = () => {
         leaving.current = false;
-        arriving = usesStackPush(destination) ? undefined : destination;
+        arriving = usesStackPush(destination) || returningFromLogin ? undefined : destination;
         if (screen === "welcome" && destination === "walkthrough") returnToHero = true;
         open();
       };
@@ -109,7 +113,7 @@ export function useWalkthroughTransition(screen: Screen) {
         if (!document.documentElement.dataset.walkthroughSlide) animateWebNavigation(screen, destination, commit);
         else leaving.current = false;
       }
-      else if (usesStackPush(destination)) commit();
+      else if (usesStackPush(destination) || returningFromLogin) commit();
       else animate(screen === "welcome" ? -1 : 1, "out").start(({ finished }) => {
         if (finished && mounted.current) commit();
       });

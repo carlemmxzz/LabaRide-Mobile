@@ -13,7 +13,7 @@ export function ageOnDate(value: Date | string, today = new Date()) {
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value, 'Choose a valid date');
 export const riderDetailsSchema = z.object({
   name: z.string().trim().min(2).max(100),
-  phone: z.string().trim().regex(/^\+?[0-9][0-9\s()-]{8,19}$/, 'Enter a valid contact number'),
+  phone: z.string().trim().regex(/^\d{9,11}$/, 'Enter a contact number with 9 to 11 digits'),
   birthdate: date.refine(value => ageOnDate(value) >= 18, 'Applicants must be at least 18 years old'),
   address_line_1: z.string().trim().min(1).max(200), city: z.string().trim().min(1).max(100),
   state_province: z.string().trim().min(1).max(100), postal_code: z.string().trim().min(1).max(20),

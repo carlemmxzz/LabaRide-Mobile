@@ -22,5 +22,7 @@ test('invalid calendar dates and expired professional licenses are rejected', ()
   assert.equal(riderDetailsSchema.partial().safeParse({ birthdate: '2000-02-31' }).success, false);
   assert.equal(riderDetailsSchema.partial().safeParse({ licenseExpiry: '2000-01-01' }).success, false);
   assert.equal(riderDetailsSchema.partial().safeParse({ phone: 'abc', name: ' ' }).success, false);
-  assert.equal(riderDetailsSchema.partial().safeParse({ phone: '+63 912 345 6789', name: 'Test Rider' }).success, true);
+  assert.equal(riderDetailsSchema.partial().safeParse({ phone: '09123456789', name: 'Test Rider' }).success, true);
+  assert.equal(riderDetailsSchema.partial().safeParse({ phone: '+63 912 345 6789' }).success, false);
+  assert.equal(riderDetailsSchema.partial().safeParse({ phone: '091234567899' }).success, false);
 });

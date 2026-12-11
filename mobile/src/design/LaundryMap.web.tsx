@@ -5,6 +5,7 @@ import { LOGO_SPLASH_B64 } from "./mapLogo";
 import { shopPhotoUri } from "./ShopPhoto";
 import { address } from "./data";
 import { shopAvailability } from "./shop-hours";
+import { usePalette } from "./theme";
 import "./laundry-map.css";
 import DiscoveryMap from "./DiscoveryMap";
 
@@ -22,6 +23,7 @@ function LegacyLaundryMap({
   onSelect,
   onPin,
   pinEditing,
+  showPin,
   hoveredShopId,
   onHoverShop,
   selectedShopId,
@@ -32,6 +34,7 @@ function LegacyLaundryMap({
   const editor = useRef({ pinEditing, onPin });
   const syncPin = useRef<() => void>(undefined);
   const editingMap = pinEditing !== undefined;
+  const primary = usePalette().primary;
   const clickPin = editingMap ? undefined : onPin;
   const markerElements = useRef(new Map<number, {
     element: HTMLElement; openTooltip: () => void; closeTooltip: () => void;
@@ -118,16 +121,18 @@ function LegacyLaundryMap({
         popupAnchor: [0, -52]
       });
 
+      const pinSize = editingMap || showPin ? 32 : 38;
+      const pinColor = editingMap || showPin ? primary : "#EF4444";
       const pinIcon = L.divIcon({
         className: "",
         html: '<div style="display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 4px 8px rgba(0,0,0,0.5));cursor:pointer;">' +
-                '<svg xmlns="http://www.w3.org/2000/svg" width="38" height="38" viewBox="0 0 24 24" fill="#EF4444" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' +
+                `<svg xmlns="http://www.w3.org/2000/svg" width="${pinSize}" height="${pinSize}" viewBox="0 0 24 24" fill="${pinColor}" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">` +
                   '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0z"/>' +
                   '<circle cx="12" cy="10" r="3" fill="#FFFFFF"/>' +
                 '</svg>' +
               '</div>',
-        iconSize: [38, 38],
-        iconAnchor: [19, 38],
+        iconSize: [pinSize, pinSize],
+        iconAnchor: [pinSize / 2, editingMap || showPin ? 28 : 38],
       });
 
       const validShops = shops
@@ -233,6 +238,8 @@ function LegacyLaundryMap({
           pinMarker.setLatLng(e.latlng);
           clickPin({ latitude: e.latlng.lat, longitude: e.latlng.lng });
         });
+      } else if (showPin) {
+        L.marker([latitude, longitude], { icon: pinIcon, interactive: false }).addTo(map);
       } else if (markers.length > 1) {
         const group = new L.featureGroup(markers);
         map.fitBounds(group.getBounds().pad(0.3), { maxZoom: 13, minZoom: 10, animate: false });
@@ -273,7 +280,7 @@ function LegacyLaundryMap({
         if ((container as any)._leaflet_map === activeMap) (container as any)._leaflet_map = null;
       }
     };
-  }, [shops, latitude, longitude, onSelect, clickPin, onHoverShop, syncSelection, editingMap]);
+  }, [shops, latitude, longitude, onSelect, clickPin, onHoverShop, syncSelection, editingMap, primary, showPin]);
 
   return (
     <View style={{ flex: 1, borderRadius: 12, overflow: "hidden" }}>

@@ -173,7 +173,7 @@ export function RegisterShopDesign() {
           <Section title="Shop Information" />
           <View style={{ flexDirection: wideApplication ? 'row' : 'column', gap: wideApplication ? 16 : 0, alignItems: 'flex-start' }}>
             {[ ["shopName", "Shop Name *"], ["contactNumber", "Contact Number *"]].map(([key, label]) =>
-              <View key={key} style={{ flex: 1, width: wideApplication ? undefined : '100%', minWidth: 0 }}><Field label={label} value={values[key]} onChangeText={value => setValues(current => ({ ...current, [key]: value }))} /></View>)}
+              <View key={key} style={{ flex: 1, width: wideApplication ? undefined : '100%', minWidth: 0 }}><Field label={label} keyboardType={key === "contactNumber" ? "phone-pad" : "default"} value={values[key]} onChangeText={value => setValues(current => ({ ...current, [key]: value }))} /></View>)}
           </View>
         </Card>
         <Card style={{ gap: 14 }}>
@@ -773,7 +773,7 @@ export function ShopDetailsFormDesign() {
       <Card>
         <Field label="Shop ID" value={String(owned.data?.id || "")} editable={false} />
         {[["shopName", "Shop Name *"], ["contactNumber", "Contact Number *"]].map(([key, label]) =>
-          <Field key={key} label={label} value={values[key] || ""} onChangeText={value => setValues(current => ({ ...current, [key]: value }))} />)}
+          <Field key={key} label={label} keyboardType={key === "contactNumber" ? "phone-pad" : "default"} value={values[key] || ""} onChangeText={value => setValues(current => ({ ...current, [key]: value }))} />)}
         <Section title="Business Hours" />
         <Choice label="Accept orders during business hours" selected={values.acceptingOrders !== "false"}
           onPress={() => setValues(current => ({ ...current, acceptingOrders: current.acceptingOrders === "false" ? "true" : "false" }))} />

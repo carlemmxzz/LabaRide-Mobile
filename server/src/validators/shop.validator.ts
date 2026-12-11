@@ -15,7 +15,7 @@ const businessTime = z.string().trim().regex(
 export const registerShopSchema = z.object({
   body: z.object({
     shopName: z.string().trim().min(2, 'Shop name must have at least 2 characters'),
-    contactNumber: z.string().trim().min(1, 'Contact number is required'),
+    contactNumber: z.string().trim().regex(/^\d{1,11}$/, 'Enter a contact number with up to 11 digits'),
     openingTime: businessTime,
     closingTime: businessTime,
     deliveryMinKm: distance,

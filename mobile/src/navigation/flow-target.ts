@@ -30,10 +30,13 @@ export function flowTarget(
   screen: string,
   params: Record<string, string> = {},
   segments: readonly string[] = [],
-): {
+): { pathname: "/(user)/profile"; params: Record<string, string> } | {
   pathname: (typeof shopFlowPaths)[ShopTab] | "/(flows)/[flow]";
   params: Record<string, string> & { flow: string };
 } {
+  if (segments[0] === "(user)" && screen === "edit-profile") {
+    return { pathname: "/(user)/profile", params: { ...params, edit: "true" } };
+  }
   const tab = shopTabs.find((tab) => tab === segments[1]);
   // Account deletion ends the signed-in session and returns to the public flow.
   const pathname = segments[0] === "shop" && tab && screen !== "account-deleted"
