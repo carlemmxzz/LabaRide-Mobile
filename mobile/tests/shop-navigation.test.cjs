@@ -115,11 +115,11 @@ test("customer mode remains separate, including deliberate mode switches", () =>
   );
 });
 
-test("guest Browse shops opens the public shop directory directly", () => {
+test("guest Browse shops opens the customer home directly", () => {
   const welcomeHero = fs.readFileSync(path.resolve(__dirname, "../src/design/WelcomeHero.tsx"), "utf8");
   const panelAccess = fs.readFileSync(path.resolve(__dirname, "../src/navigation/PanelAccess.tsx"), "utf8");
   const ui = fs.readFileSync(path.resolve(__dirname, "../src/design/ui.tsx"), "utf8");
-  assert.match(welcomeHero, /title="Browse shops"[^\n]*router\.replace\("\/\(user\)\/shops"\)/);
+  assert.match(welcomeHero, /title="Browse shops"[^\n]*router\.replace\("\/\(user\)\/home"\)/);
   assert.match(panelAccess, /<Stack\.Protected guard=\{!isAdmin && !isRider && !application\}>\s*<Stack\.Screen name="\(user\)"\s*\/>/);
   // The root stack registers the group; the nested user navigator owns its pages.
   assert.doesNotMatch(panelAccess, /<Stack\.Screen name="\(user\)\//);

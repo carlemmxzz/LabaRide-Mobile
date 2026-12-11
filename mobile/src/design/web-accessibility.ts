@@ -8,6 +8,13 @@ export function useWebAccessibility(primary: string) {
     style.textContent = `
       :root { color-scheme: light; accent-color: ${primary}; }
       :focus-visible { outline: 3px solid ${primary} !important; outline-offset: 3px; }
+      :is([data-testid="profile-settings-form"], [data-testid="address-settings-form"]) :is(input, textarea):focus-visible { outline: none !important; }
+      :is([data-testid="profile-settings-form"], [data-testid="address-settings-form"]) div:has(> :is(input, textarea):focus:not([type="date"])),
+      [data-testid="profile-settings-form"] input[type="date"]:focus {
+        background-color: white !important;
+        border-color: ${primary} !important;
+        box-shadow: 0 0 0 3px color-mix(in srgb, ${primary} 18%, transparent) !important;
+      }
       input, textarea, select { font: inherit; }
       a { color: inherit; text-decoration: none; }
       [role="button"], [role="tab"], a { touch-action: manipulation; }

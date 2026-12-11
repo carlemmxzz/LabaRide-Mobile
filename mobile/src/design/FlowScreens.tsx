@@ -135,8 +135,9 @@ export default function DesignFlow() {
         onPress={() => inShop ? replaceFlow("history") : router.replace("/(user)/activities")}
       />
     );
-  if (screen === "edit-profile" || screen === "account-information")
-    return <EditProfileDesign account={screen === "account-information"} />;
+  if (screen === "edit-profile")
+    return <Redirect href={{ pathname: "/(user)/profile", params: { edit: "true" } }} />;
+  if (screen === "account-information") return <EditProfileDesign account />;
   if (screen === "change-password" || screen === "security")
     return <ChangePasswordDesign security={screen === "security"} />;
   if (screen === "logout") return <Redirect href={inShop ? "/shop/profile" : "/(user)/profile"} />;

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Tabs, Redirect } from 'expo-router';
-import { View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions, type ColorValue } from 'react-native';
 import { History, Bike, LayoutDashboard, Package, UserRound } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, useProfile } from '../../src/design/data';
@@ -12,6 +12,13 @@ import { RiderLocationSharingProvider } from '../../src/design/RiderLocationShar
 import { workspaceSidebar } from '../../src/navigation/WorkspaceSidebar';
 import { useRiderJobUpdates } from '../../src/design/useRiderJobUpdates';
 import { riderJobBadge } from '../../src/design/rider-job-updates';
+
+function RiderTabLabel({ title, color, count, testID }: { title: string; color: ColorValue; count: number; testID: string }) {
+  return <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginLeft: 10, marginRight: 12, gap: 8 }}>
+    <Txt style={{ color, fontFamily: 'Inter-Medium', fontSize: 12 }}>{title}</Txt>
+    {!!count && <View testID={testID} style={{ minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: '#DC2626', alignItems: 'center', justifyContent: 'center' }}><Txt style={{ color: 'white', fontSize: 10, fontWeight: '700', lineHeight: 14 }}>{riderJobBadge(count)}</Txt></View>}
+  </View>;
+}
 
 export default function RiderTabs() {
   const profile = useProfile();
@@ -39,13 +46,11 @@ export default function RiderTabs() {
     <Tabs.Screen name="index" options={{ title: 'Dashboard', tabBarButtonTestID: 'rider-dashboard-tab', tabBarIcon: ({ color }) => <LayoutDashboard color={color} size={24} /> }} />
     <Tabs.Screen name="available" options={{ title: 'Order requests', tabBarButtonTestID: 'rider-available-tab',
       tabBarBadge: desktop ? undefined : riderJobBadge(availableJobs),
-      tabBarLabel: desktop ? ({ color }) => <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginLeft: 10, marginRight: 12, gap: 8 }}>
-        <Txt style={{ color, fontFamily: 'Inter-Medium', fontSize: 12 }}>Order requests</Txt>
-        {!!availableJobs && <View testID="rider-available-badge" style={{ minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: '#DC2626', alignItems: 'center', justifyContent: 'center' }}><Txt style={{ color: 'white', fontSize: 10, fontWeight: '700', lineHeight: 14 }}>{riderJobBadge(availableJobs)}</Txt></View>}
-      </View> : 'Requests',
+      tabBarLabel: desktop ? ({ color }) => <RiderTabLabel title="Order requests" color={color} count={availableJobs} testID="rider-available-badge" /> : 'Requests',
       tabBarBadgeStyle: { backgroundColor: '#DC2626', color: 'white', fontWeight: '700', fontSize: 10, minWidth: 18, height: 18, lineHeight: 18 }, tabBarIcon: ({ color }) => <Package color={color} size={24} /> }} />
     <Tabs.Screen name="jobs" options={{ title: 'My Deliveries', tabBarButtonTestID: 'rider-deliveries-tab',
-      tabBarBadge: riderJobBadge(activeDeliveries),
+      tabBarBadge: desktop ? undefined : riderJobBadge(activeDeliveries),
+      tabBarLabel: desktop ? ({ color }) => <RiderTabLabel title="My Deliveries" color={color} count={activeDeliveries} testID="rider-deliveries-badge" /> : 'My Deliveries',
       tabBarBadgeStyle: { backgroundColor: '#DC2626', color: 'white', fontWeight: '700', fontSize: 10, minWidth: 18, height: 18, lineHeight: 18 },
       tabBarIcon: ({ color }) => <Bike color={color} size={24} /> }} />
     <Tabs.Screen name="history" options={{ title: 'History', tabBarIcon: ({ color }) => <History color={color} size={24} /> }} />

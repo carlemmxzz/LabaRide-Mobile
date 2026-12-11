@@ -5,4 +5,5 @@ export interface PickerFieldProps {
   onChange: (value: string) => void;
   initialValue?: string;
   maximumDate?: Date;
+  disabled?: boolean;
 }

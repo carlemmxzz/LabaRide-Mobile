@@ -64,6 +64,7 @@ function LaundryMapWebview({
   longitude = CAMSUR_CENTER.longitude,
   onSelect,
   onPin,
+  showPin = false,
   showExpand = true,
   syncSelection = false,
   selectedShopId,
@@ -128,8 +129,8 @@ function LaundryMapWebview({
     );
 
     const isPinMode = Boolean(onPin);
-    const centerLat = latitude || CAMSUR_CENTER.latitude;
-    const centerLng = longitude || CAMSUR_CENTER.longitude;
+    const centerLat = latitude ?? CAMSUR_CENTER.latitude;
+    const centerLng = longitude ?? CAMSUR_CENTER.longitude;
 
     return `<!DOCTYPE html>
 <html>
@@ -307,8 +308,10 @@ function LaundryMapWebview({
     };
 
     let pinMarker = null;
-    if (isPinMode) {
+    if (isPinMode || ${showPin}) {
       pinMarker = L.marker(defaultCenter, { icon: pinIcon }).addTo(map);
+    }
+    if (isPinMode) {
       map.on('click', function(e) {
         const lat = e.latlng.lat;
         const lng = e.latlng.lng;
@@ -347,7 +350,7 @@ function LaundryMapWebview({
   </script>
 </body>
 </html>`;
-  }, [validShops, onPin, latitude, longitude, syncSelection]);
+  }, [validShops, onPin, latitude, longitude, syncSelection, showPin]);
 
   const updateHighlight = () => webViewRef.current?.injectJavaScript(
     `window.highlightShop?.(${JSON.stringify(selectedShopId ?? null)}); window.focusShop?.(${JSON.stringify(focusShop?.id ?? null)}); true;`,

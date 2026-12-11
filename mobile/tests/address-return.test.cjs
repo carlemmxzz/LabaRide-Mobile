@@ -46,7 +46,8 @@ function harness() {
       return { profile: { ...profile, ...payload }, entries: [saved] };
     },
   };
-  for (const name of ['Screen', 'Button', 'View', 'LaundryMap', 'QueryState', 'Section', 'MenuRow', 'Txt', 'Card', 'AddressFields', 'FormError']) context[name] = name;
+  for (const name of ['Screen', 'Button', 'View', 'LaundryMap', 'QueryState', 'Section', 'MenuRow', 'Txt', 'Card', 'AddressFields', 'FormError', 'SettingsSection']) context[name] = name;
+  context.SettingsFieldContext = { Provider: 'SettingsFieldProvider' };
   vm.runInNewContext(compiled, context);
   return { context, navigation, writes, savedWrites, profile, saved, draft };
 }

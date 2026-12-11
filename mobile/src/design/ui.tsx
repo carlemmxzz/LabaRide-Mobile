@@ -13,6 +13,7 @@ import { useWebAccessibility } from "./web-accessibility";
 import { useAuthStore } from "../store/authStore";
 import { BrandMark } from './BrandMark';
 import type { Service } from "./data";
+import { formatContactNumber } from "./form-values";
 export { usePalette } from "./theme";
 type AssetName = keyof typeof flutterAssets | keyof typeof interfaceIcons;
 
@@ -76,20 +77,23 @@ export function IconButton({ label, onPress, children }: { label: string; onPres
     style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center",
       backgroundColor: pressed ? palette.soft : "white", borderWidth: 1, borderColor: palette.line })}>{children}</Pressable>;
 }
-export const ShopSettingsFieldContext = createContext(false);
+export const SettingsFieldContext = createContext(false);
 
 export function Field({ label, password = false, suffix, style, appearance = "outlined", compact = false, ...props }: TextInputProps & { label?: string; password?: boolean; suffix?: string; appearance?: "outlined" | "soft"; compact?: boolean }) {
   const palette = usePalette();
   const [visible, setVisible] = useState(false);
   const [focused, setFocused] = useState(false);
-  const settings = useContext(ShopSettingsFieldContext);
+  const settings = useContext(SettingsFieldContext);
   const soft = appearance === "soft" || settings;
+  const phone = props.keyboardType === "phone-pad";
   return <View style={{ gap: compact ? 4 : 8, marginBottom: compact ? 0 : 16 }}>
     {!!label && <Txt style={{ fontWeight: "500", ...(compact ? { fontSize: 12, lineHeight: 18 } : {}) }}>{label}</Txt>}
-    <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: soft && !(settings && focused) ? palette.inputSoft : palette.input,
+    <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: soft && !(settings && focused) ? settings && palette.role === "customer" ? palette.surface : palette.inputSoft : palette.input,
       borderRadius: 12, borderWidth: 1, borderColor: focused ? settings ? palette.accent : palette.primary : soft ? palette.line : palette.inputBorder,
       ...(settings && focused ? { boxShadow: `0 0 0 3px ${palette.soft}` } : {}) }}>
       <TextInput accessibilityLabel={label || props.placeholder} {...props} secureTextEntry={password && !visible}
+        maxLength={phone ? 11 : props.maxLength}
+        onChangeText={phone ? value => props.onChangeText?.(formatContactNumber(value)) : props.onChangeText}
         onFocus={event => { setFocused(true); props.onFocus?.(event); }} onBlur={event => { setFocused(false); props.onBlur?.(event); }}
         placeholderTextColor={palette.muted} style={[{ flex: 1, minWidth: 0, minHeight: compact ? 44 : 48, paddingHorizontal: compact ? 10 : 16, paddingVertical: compact ? 10 : 12,
           fontFamily: "Inter", fontSize: 16, color: palette.ink }, settings && Platform.OS === "web" ? { outlineWidth: 0 } : undefined, style]} />
@@ -188,6 +192,17 @@ export function Empty({ title, message, action, onPress }: { title: string; mess
     <Txt style={[styles.heading, { textAlign: "center" }]}>{title}</Txt>{message && <Txt style={[styles.muted, { textAlign: "center", maxWidth: 440 }]}>{message}</Txt>}{!!action && onPress && <Button title={action} onPress={onPress} />}
   </View>;
 }
+
+export function CustomerLoginRequired({ title, back = false }: { title: "Orders" | "Profile"; back?: boolean }) {
+  const palette = usePalette();
+  return <Screen title={title} back={back} background={palette.surface}>
+    <Card testID="customer-login-required" style={{ flexGrow: 1, width: "100%", maxWidth: 760, alignSelf: "center", justifyContent: "center" }}>
+      <Empty title="Login Required" message={`Please login to view your ${title.toLowerCase()}`} action="Login"
+        onPress={() => router.push("/(auth)/login")} />
+    </Card>
+  </Screen>;
+}
+
 export function PriceRow({ label, value, total = false }: { label: string; value: string; total?: boolean }) {
   const palette = usePalette();
   return <View style={[styles.between, { paddingVertical: 8 }]}><Txt style={{ color: total ? palette.ink : palette.muted, fontWeight: total ? "700" : "400" }}>{label}</Txt><Txt style={{ color: total ? palette.primary : palette.ink, fontWeight: total ? "700" : "500", fontSize: total ? 20 : 14 }}>{value}</Txt></View>;

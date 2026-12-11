@@ -13,7 +13,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
-import { ArrowRight, Bike, CheckCircle2, WashingMachine, Sparkles, Store } from "lucide-react-native";
+import { ArrowLeft, ArrowRight, Bike, CheckCircle2, WashingMachine, Sparkles, Store } from "lucide-react-native";
 import { type Href, router, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "../store/authStore";
@@ -88,7 +88,7 @@ export function SplashDesign() {
   );
 }
 export function LoginDesign({ initialSignup = false, initialRecovery = false }: { initialSignup?: boolean; initialRecovery?: boolean } = {}) {
-  useWalkthroughTransition("login");
+  const transition = useWalkthroughTransition("login");
   const params = useLocalSearchParams<{ intent?: string; returnShopId?: string }>();
   const returnShopId = /^\d+$/.test(params.returnShopId || "") ? params.returnShopId : undefined;
   const initialShopSignup = params.intent === "shop";
@@ -145,6 +145,13 @@ export function LoginDesign({ initialSignup = false, initialRecovery = false }: 
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ padding: wide ? 32 : 12, width: "100%", flexGrow: 1, justifyContent: "center" }}
           >
+            <View style={{ width: "100%", maxWidth: 1120, alignSelf: "center", marginBottom: 8 }}>
+              <Pressable accessibilityRole="button" onPress={() => transition.navigate(() => router.dismissTo("/(onboarding)/welcome"), "welcome")}
+                style={({ pressed }) => ({ alignSelf: "flex-start", minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: pressed ? palette.soft : "transparent" })}>
+                <ArrowLeft size={18} color={palette.primary} />
+                <Txt style={{ color: palette.primary, fontWeight: "600" }}>Back to home</Txt>
+              </Pressable>
+            </View>
             <View style={{ width: "100%", maxWidth: 1120, alignSelf: "center", flexDirection: wide ? "row" : "column", borderRadius: 24, overflow: "hidden", backgroundColor: "white", borderWidth: 1, borderColor: palette.line }}>
               <LinearGradient colors={[palette.primary, "#17346F"]} style={{ width: wide ? "46%" : "100%", minHeight: wide ? 760 : 190, padding: wide ? 40 : 24, justifyContent: "space-between", overflow: "hidden" }}>
                 <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}><Sparkles size={16} color="#C8DEFF" /><Txt style={{ color: "#DEEBFF", fontSize: 10, letterSpacing: 2 }}>A FRESHER EVERYDAY</Txt></View>
@@ -367,8 +374,8 @@ export function UserDetailsDesign() {
       return;
     }
     if (name.trim().length < 2) { setError("Enter your full name (at least 2 characters)."); return; }
-    if (!/^\+?[0-9][0-9\s()-]{8,19}$/.test(phone.trim())) {
-      setError("Enter a valid phone number.");
+    if (!/^\d{9,11}$/.test(phone.trim())) {
+      setError("Enter a valid phone number with 9 to 11 digits.");
       return;
     }
     if (gender !== "Male" && gender !== "Female") { setError("Select your sex assigned at birth."); return; }

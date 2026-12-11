@@ -117,7 +117,7 @@ export function WelcomeHero() {
             Find a local laundry shop, book a service, and track your order from pickup to return.
           </Txt>
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
-            <Button title="Browse shops" onPress={() => transition.navigate(() => router.replace("/(user)/shops"), "shops")} testID="welcome-browse" icon={<ArrowRight size={17} color="white" />} />
+            <Button title="Browse shops" onPress={() => transition.navigate(() => router.replace("/(user)/home"), "home")} testID="welcome-browse" icon={<ArrowRight size={17} color="white" />} />
             <Button title="How it works" outline testID="welcome-walkthrough" onPress={() => transition.navigate(() => go("how-it-works"))} />
           </View>
         </View>

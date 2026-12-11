@@ -1,4 +1,4 @@
-import { validBirthdate } from "../design/form-values";
+import { profileGenders, validBirthdate } from "../design/form-values";
 
 type OnboardingProfile = {
   name?: string | null;
@@ -19,6 +19,6 @@ export function needsProfileOnboarding(user: OnboardingProfile | null | undefine
     /^\S+@\S+\.\S+$/.test(user.email?.trim() || "") &&
     /^\+?[0-9][0-9\s()-]{8,19}$/.test(user.phone?.trim() || "") &&
     validBirthdate(user.birthdate?.slice(0, 10) || "") &&
-    (user.gender === "Male" || user.gender === "Female")
+    profileGenders.some(gender => gender === user.gender)
   );
 }

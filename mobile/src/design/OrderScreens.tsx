@@ -20,6 +20,7 @@ import {
   Asset,
   Button,
   Card,
+  CustomerLoginRequired,
   Choice,
   Empty,
   Field,
@@ -783,6 +784,7 @@ export function OrdersDesign({
   useEffect(() => { setPage(0); setStatus("All"); }, [section]);
   const page = Math.min(requestedPage, Math.max(0, Math.ceil(filtered.length / ORDERS_PER_PAGE) - 1));
   useEffect(() => { setPage(page); }, [page]);
+  if (!user) return <CustomerLoginRequired title="Orders" back={history} />;
   return (
     <Screen
       title="Orders"
@@ -790,37 +792,24 @@ export function OrdersDesign({
       back={history}
     >
       <View style={{ width: "100%", maxWidth: 760, alignSelf: "center", gap: 16 }}>
-        {!user ? (
+        <OrderSectionTabs value={section} onChange={setSection} activeCount={activeCount} pastCount={pastCount} />
+        <StatusFilters items={sectionStatuses} value={status} onChange={(value) => { setStatus(value); setPage(0); }} />
+        <QueryState
+          loading={orders.isLoading}
+          error={orders.error}
+          retry={() => orders.refetch()}
+        />
+        {filtered.slice(page * ORDERS_PER_PAGE, (page + 1) * ORDERS_PER_PAGE).map((order) => (
+          <CustomerOrderCard key={order.id} order={order} />
+        ))}
+        {!orders.isLoading && !orders.error && filtered.length > 0 && <PageControls page={page} total={filtered.length} onChange={setPage} />}
+        {!orders.isLoading && !orders.error && !filtered.length && (
           <Card>
             <Empty
-              title="Login Required"
-              message="Please login to view your orders"
-              action="Login"
-              onPress={() => router.push("/(auth)/login")}
+              title={`No ${status === "All" ? section.toLowerCase() : status.toLowerCase()} orders`}
+              message={status === "All" ? `Your ${section.toLowerCase()} orders will appear here.` : "Try another status filter."}
             />
           </Card>
-        ) : (
-          <>
-            <OrderSectionTabs value={section} onChange={setSection} activeCount={activeCount} pastCount={pastCount} />
-            <StatusFilters items={sectionStatuses} value={status} onChange={(value) => { setStatus(value); setPage(0); }} />
-            <QueryState
-              loading={orders.isLoading}
-              error={orders.error}
-              retry={() => orders.refetch()}
-            />
-            {filtered.slice(page * ORDERS_PER_PAGE, (page + 1) * ORDERS_PER_PAGE).map((order) => (
-              <CustomerOrderCard key={order.id} order={order} />
-            ))}
-            {!orders.isLoading && !orders.error && filtered.length > 0 && <PageControls page={page} total={filtered.length} onChange={setPage} />}
-            {!orders.isLoading && !orders.error && !filtered.length && (
-              <Card>
-                <Empty
-                  title={`No ${status === "All" ? section.toLowerCase() : status.toLowerCase()} orders`}
-                  message={status === "All" ? `Your ${section.toLowerCase()} orders will appear here.` : "Try another status filter."}
-                />
-              </Card>
-            )}
-          </>
         )}
       </View>
     </Screen>

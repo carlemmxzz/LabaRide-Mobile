@@ -42,7 +42,7 @@ function harness({ params = {}, signup = false, loginUser, postGate, putGate, sa
   store.getState = () => state;
   let failSave = saveFailure;
   const context = { exports: {}, React, styles: {}, ...formValues.exports, ...onboarding.exports,
-    useWindowDimensions: () => ({ width: 390 }), useEffect() {}, useWalkthroughTransition() {}, Platform: { OS: 'web' },
+    useWindowDimensions: () => ({ width: 390 }), useEffect() {}, useWalkthroughTransition: () => ({ navigate: (open, destination) => { assert.equal(destination, "welcome"); open(); } }), Platform: { OS: 'web' },
     toast: { error: error => { throw Error(error.message); } },
     useState(initial) {
       const slot = cursor++;
@@ -57,10 +57,10 @@ function harness({ params = {}, signup = false, loginUser, postGate, putGate, sa
       async put(url, body) { puts.push([url, body]); if (putGate) await putGate; if (failSave) throw Error('Could not save profile'); return { ...state.user, ...body }; },
     },
     replaceFlow(flow, next = {}) { navigation.push({ flow, ...next }); },
-    router: { replace: destination => navigation.push(destination) },
+    router: { dismissTo: destination => navigation.push(destination), replace: destination => navigation.push(destination) },
     message: error => error.message,
   };
-  for (const type of ['View', 'Screen', 'Brand', 'BrandMark', 'Txt', 'Field', 'PickerField', 'Choice', 'FormError', 'Button', 'StatusBar', 'SafeAreaView', 'KeyboardAvoidingView', 'ScrollView', 'LinearGradient', 'Sparkles', 'WashingMachine', 'Pressable', 'Bike', 'ArrowRight', 'Store', 'Asset']) context[type] = type;
+  for (const type of ['View', 'Screen', 'Brand', 'BrandMark', 'Txt', 'Field', 'PickerField', 'Choice', 'FormError', 'Button', 'StatusBar', 'SafeAreaView', 'KeyboardAvoidingView', 'ScrollView', 'LinearGradient', 'Sparkles', 'WashingMachine', 'Pressable', 'Bike', 'ArrowRight', 'ArrowLeft', 'Store', 'Asset']) context[type] = type;
   vm.runInNewContext(compiled + '\nexports.SignupForm = SignupForm;', context);
   function render() {
     cursor = 0;
@@ -129,8 +129,8 @@ test('invalid names, phone numbers and missing sex assigned at birth stay on onb
   const app = harness();
   app.edit('Full name', ' '); await app.submit(); assert.match(app.error(), /full name/);
   app.edit('Full name', 'Maria Santos');
-  for (const phone of ['', 'abc', '123']) { app.edit('Phone number', phone); await app.submit(); assert.match(app.error(), /phone number/); }
-  app.edit('Phone number', '+63 912 345 6789'); await app.submit(); assert.match(app.error(), /sex assigned at birth/);
+  for (const phone of ['', 'abc', '123', '091234567890']) { app.edit('Phone number', phone); await app.submit(); assert.match(app.error(), /phone number/); }
+  app.edit('Phone number', '09123456789'); await app.submit(); assert.match(app.error(), /sex assigned at birth/);
   assert.equal(app.puts.length, 0); assert.equal(app.navigation.length, 0);
 });
 
@@ -220,4 +220,12 @@ test('the splash entry point also returns incomplete restored users to onboardin
   const app = harness(); app.openSplash();
   elements(app.render(), 'Pressable')[0].props.onPress();
   assert.equal(app.navigation[0].flow, 'user-details');
+});
+
+test('login back button returns directly to the landing page', () => {
+  const app = harness({ loginUser: signupUser });
+  const back = elements(app.render(), 'Pressable').find(button =>
+    elements(button.props.children, 'Txt').some(label => label.props.children === 'Back to home'));
+  back.props.onPress();
+  assert.deepEqual(app.navigation, ['/(onboarding)/welcome']);
 });

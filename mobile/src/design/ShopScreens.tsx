@@ -167,7 +167,7 @@ export function RegisterShopDesign() {
         <Txt style={[styles.muted, { marginBottom: 20 }]}>Save your shop details, then upload DTI or SEC registration, TIN proof, and a Mayor’s Permit. An admin must verify your documents and approve the shop before it goes live.</Txt>
         <Section title="Shop Information" />
         {[["shopName", "Shop Name *"], ["contactNumber", "Contact Number *"]].map(([key, label]) =>
-          <Field key={key} label={label} value={values[key]} onChangeText={value => setValues(current => ({ ...current, [key]: value }))} />)}
+          <Field key={key} label={label} keyboardType={key === "contactNumber" ? "phone-pad" : "default"} value={values[key]} onChangeText={value => setValues(current => ({ ...current, [key]: value }))} />)}
         <Section title="Shop Address" />
         <AddressFields values={values} setValues={setValues} />
         <Txt style={styles.muted}>The map pin is optional when you submit your application, but an admin must review it before approving your shop.</Txt>
@@ -761,7 +761,7 @@ export function ShopDetailsFormDesign() {
       <Card>
         <Field label="Shop ID" value={String(owned.data?.id || "")} editable={false} />
         {[["shopName", "Shop Name *"], ["contactNumber", "Contact Number *"]].map(([key, label]) =>
-          <Field key={key} label={label} value={values[key] || ""} onChangeText={value => setValues(current => ({ ...current, [key]: value }))} />)}
+          <Field key={key} label={label} keyboardType={key === "contactNumber" ? "phone-pad" : "default"} value={values[key] || ""} onChangeText={value => setValues(current => ({ ...current, [key]: value }))} />)}
         <Section title="Business Hours" />
         <Choice label="Accept orders during business hours" selected={values.acceptingOrders !== "false"}
           onPress={() => setValues(current => ({ ...current, acceptingOrders: current.acceptingOrders === "false" ? "true" : "false" }))} />

@@ -1,12 +1,13 @@
 import type { MapProps } from "./LaundryMap";
 import { coordinates } from "./discovery";
+import { shopPhotoUri } from "./ShopPhoto";
 
-export type DiscoveryPin = { id: number; name: string; latitude: number; longitude: number };
+export type DiscoveryPin = { id: number; name: string; latitude: number; longitude: number; photoUri?: string };
 export type DiscoveryMapData = { shops: DiscoveryPin[]; origin: { latitude: number; longitude: number } | null };
 export function discoveryMapData({ shops = [], latitude, longitude }: MapProps): DiscoveryMapData {
   return { shops: shops.flatMap(shop => {
     const point = coordinates(shop);
-    return point ? [{ id: shop.id, name: shop.shopName, ...point }] : [];
+    return point ? [{ id: shop.id, name: shop.shopName, ...point, photoUri: shopPhotoUri(shop.photoUrl) }] : [];
   }), origin: coordinates({ latitude, longitude }) };
 }
 
