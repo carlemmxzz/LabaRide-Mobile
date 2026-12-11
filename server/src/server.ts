@@ -4,8 +4,10 @@ import { env } from './config/env';
 import { setupSocketIO } from './sockets';
 import prisma from './config/database';
 import { describeDatabaseError } from './utils/database-error';
+import { processReceiptConfirmations } from './services/receipt-confirmation.service';
 
 const server = http.createServer(app);
+let receiptTimer: NodeJS.Timeout | undefined;
 
 // Setup Socket.IO
 export const io = setupSocketIO(server);
@@ -23,6 +25,10 @@ const startServer = async () => {
       server.listen(env.PORT, () => {
         server.removeListener('error', reject);
         console.log(`Server running on port ${env.PORT}`);
+        const runReceiptConfirmations = () => { void processReceiptConfirmations(new Date(), () => io.emit('operations_update', {})).catch(() => console.error('Receipt confirmation worker failed.')); };
+        runReceiptConfirmations();
+        receiptTimer = setInterval(runReceiptConfirmations, 60_000);
+        receiptTimer.unref();
         resolve();
       });
     });
@@ -43,6 +49,7 @@ let shuttingDown = false;
 const shutdown = async () => {
   if (shuttingDown) return;
   shuttingDown = true;
+  if (receiptTimer) clearInterval(receiptTimer);
   try {
     await new Promise<void>((resolve) => io.close(() => resolve()));
     await prisma.$disconnect();

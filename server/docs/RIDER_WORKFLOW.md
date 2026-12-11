@@ -8,20 +8,26 @@ or handover-code fields. Navigation, contact, fees and optional issue reporting 
 Pickup and return remain separate jobs. Completion is allowed from the accepted
 state or an existing intermediate state so active jobs can finish after the update.
 
-Before completion, the rider must save a destination handover photo: **Handed over
-to shop** (`ShopDropoff`) for pickup, or **Handed over to customer**
-(`CustomerDelivery`) for return delivery. Choosing an image without saving it does
-not qualify. The button stays disabled until the saved photo list confirms proof
-for the current assignment. The backend checks the order, assignment, rider and
-photo type under the order lock, including legacy completion actions. Reassigned
-jobs require the new assignment's own proof. Recipient confirmations remain separate.
+Before completion, the rider must save two handover photos in order: **Received from
+customer** (`CustomerPickup`) then **Handed over to shop** (`ShopDropoff`) for pickup;
+**Received from shop** (`ShopCollection`) then **Handed over to customer**
+(`CustomerDelivery`) for return delivery. Step 2 stays locked until Step 1 is saved.
+Each step accepts one final photo that cannot be replaced; the rider confirms before
+submitting. The completion button stays disabled until both saved proofs are confirmed
+for the current assignment. The backend checks the order, assignment, rider and both
+photo types under the order lock. Reassigned jobs require the new assignment's own
+proofs. Recipient confirmations remain separate.
 
 Pickup completion records AtPartner and closes the rider assignment; the shop
 separately confirms receipt to advance to LaundryReceived. Return completion records
-Delivered and closes the assignment; the customer separately confirms receipt to
-complete the order. No arrival or collection notification is invented. Completion
-notifications explicitly state that the rider reported handover and receipt is pending.
-Fees and stage earnings remain unchanged; assignment completion records earnings once.
+Delivered and closes the assignment. The customer can confirm receipt immediately;
+otherwise a server worker sends a reminder one hour before automatically confirming
+after 24 hours. Reporting an issue pauses the timer until an administrator resolves it,
+which restarts the 24-hour window. Auto-confirmed orders are recorded in history as a
+LabaRide system action. Customers can report missing, damaged or switched clothes for
+48 hours from rider delivery, even after confirming receipt; this opens an issue case
+without reopening the completed order. Fees and stage earnings remain unchanged;
+assignment completion records earnings once.
 
 POST-style action payload on the existing PUT order-action endpoint:
 `{ action: 'completeTrip', expectedVersion }`.

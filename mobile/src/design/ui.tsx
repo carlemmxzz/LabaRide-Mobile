@@ -71,10 +71,10 @@ export function Button({ title, onPress, busy, disabled, color, textColor, outli
     </>}
   </Pressable>;
 }
-export function IconButton({ label, onPress, children }: { label: string; onPress: () => void; children: React.ReactNode }) {
+export function IconButton({ label, onPress, children, size = 44 }: { label: string; onPress: () => void; children: React.ReactNode; size?: number }) {
   const palette = usePalette();
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
-    style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center",
+    style={({ pressed }) => ({ width: size, height: size, borderRadius: 12, alignItems: "center", justifyContent: "center",
       backgroundColor: pressed ? palette.soft : "white", borderWidth: 1, borderColor: palette.line })}>{children}</Pressable>;
 }
 export const SettingsFieldContext = createContext(false);
@@ -133,7 +133,8 @@ export function Screen({ title, children, footer, dark, background, back = true,
   const darkHeader = segments[0] !== "shop" && !!dark;
   const inTab = segments[0] === "admin" || segments[0] === "rider" || segments[0] === "shop" || (segments[0] === "(user)" && !segments.some(s => ["order", "orders", "shops"].includes(s)));
   useWebAccessibility(palette.primary);
-  const content = { width: "100%" as const, maxWidth, alignSelf: "center" as const, padding: padded ? width >= 768 ? 32 : 20 : 0, paddingBottom: padded ? 32 : 0, flexGrow: 1 };
+  const contentPadding = padded ? width >= 768 ? 32 : 20 : 0;
+  const content = { width: "100%" as const, maxWidth, alignSelf: "center" as const, padding: contentPadding, paddingTop: header && segments[0] === "rider" ? Math.max(0, contentPadding - 8) : contentPadding, paddingBottom: padded ? 32 : 0, flexGrow: 1 };
   return <SafeAreaView style={{ flex: 1, backgroundColor: darkHeader ? palette.primary : background || palette.surface }} edges={inTab ? ["top", "left", "right"] : ["top", "left", "right", "bottom"]}>
     <StatusBar style={darkHeader ? "light" : "dark"} />
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: background || palette.surface }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
@@ -169,7 +170,7 @@ export function SearchBox({ value, onChangeText, onPress, placeholder = "Search 
   const content = <><Search size={20} color={palette.primary} />{onPress ? <Txt style={{ color: palette.muted }}>{placeholder}</Txt> : <TextInput accessibilityLabel={placeholder} value={value} onChangeText={onChangeText} placeholder={placeholder}
     onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} placeholderTextColor={palette.muted} style={{ flex: 1, minWidth: 0, minHeight: 50, fontSize: 16, fontFamily: "Inter", color: palette.ink }} />}</>;
   const style = [styles.row, { backgroundColor: "white", borderRadius: 12, paddingHorizontal: 16, minHeight: 52, borderWidth: 1, borderColor: focused ? palette.primary : palette.line }];
-  return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={placeholder} onPress={onPress} style={style}>{content}</Pressable> : <View style={style}>{content}</View>;
+  return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={placeholder} onPress={onPress} style={style}>{content}</Pressable> : <View testID="search-field" style={style}>{content}</View>;
 }
 export function TabsRow({ items, value, onChange, color, alignEndItem }: { items: string[]; value: string; onChange: (value: string) => void; color?: string; alignEndItem?: string }) {
   const palette = usePalette();

@@ -33,7 +33,7 @@ export class HandoverPhotoController {
           || job.transaction.workflowStatus === 'Cancelled') return null;
         const allowed = job.stage === 'Pickup' ? ['CustomerPickup', 'ShopDropoff'] : ['ShopCollection', 'CustomerDelivery'];
         if (!allowed.includes(body.kind)) throw Object.assign(new Error('Choose a handover type matching this pickup or delivery job.'), { statusCode: 400 });
-        if (await tx.riderHandoverPhoto.count({ where: { assignmentId, kind: body.kind } }) >= 3) throw Object.assign(new Error('Up to three photos may be saved for each handover on this job.'), { statusCode: 409 });
+        if (await tx.riderHandoverPhoto.count({ where: { assignmentId, kind: body.kind } }) >= 1) throw Object.assign(new Error('A final photo has already been submitted for this handover step and cannot be changed.'), { statusCode: 409 });
         return tx.riderHandoverPhoto.create({ data: { assignmentId, transactionId: job.transactionId, riderId: req.user!.userId,
           kind: body.kind, note: body.note, bytes, workflowStatus: job.transaction.workflowStatus || '' }, select: metadata });
       });

@@ -1,6 +1,7 @@
-import { View, useWindowDimensions } from 'react-native';
+import { useState } from 'react';
+import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, Clock3, Package, TrendingUp } from 'lucide-react-native';
+import { CheckCircle2, ChevronDown, ChevronUp, Clock3, Package, TrendingUp } from 'lucide-react-native';
 import { api } from './data';
 import { useAuthStore } from '../store/authStore';
 import { Card, Txt, styles, usePalette, money } from './ui';
@@ -14,8 +15,11 @@ type Performance = { pickupEarnings: number; returnEarnings: number; periodDays:
 const minutes = (value: number | null) => value == null ? '—' : `${value.toFixed(1)} min`;
 
 export function RiderPerformanceOverview() {
+  const [showAllActivity, setShowAllActivity] = useState(false);
+  const [activityViewportHeight, setActivityViewportHeight] = useState<number>();
   const user = useAuthStore(state => state.user);
   const palette = usePalette(); const { width } = useWindowDimensions();
+  const compactActivity = width >= 1100 && !showAllActivity;
   const query = useQuery({ queryKey: ['delivery', 'rider-performance', user?.id], enabled: !!user?.isRider,
     queryFn: () => api.get<Performance>('/delivery/rider/performance'), refetchInterval: 30000 });
   const data = query.data;
@@ -40,8 +44,8 @@ export function RiderPerformanceOverview() {
         <View style={{ gap: 5 }}><Txt style={{ fontWeight: '600' }}>{label}</Txt><Txt style={{ color: palette.muted, fontSize: 11 }}>{detail}</Txt></View>
       </Card>)}
     </View>
-    <View style={{ flexDirection: width >= 1100 ? 'row' : 'column', gap: 16, alignItems: 'stretch' }}>
-      <Card style={{ flex: width >= 1100 ? 1.25 : undefined, gap: 16 }}>
+    <View style={{ flexDirection: width >= 1100 ? 'row' : 'column', gap: 16, alignItems: width >= 1100 ? (showAllActivity ? 'flex-start' : 'stretch') : 'stretch' }}>
+      <Card testID="rider-week-card" style={{ flex: width >= 1100 ? 1.25 : undefined, alignSelf: width >= 1100 ? 'flex-start' : undefined, gap: 16 }}>
         <Txt style={styles.heading}>Completed jobs this week</Txt>
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end', height: 150 }}>
           {data.week.map(day => <View key={day.date} accessibilityLabel={`${day.date}: ${day.completed} completed jobs`} style={{ flex: 1, gap: 8, alignItems: 'center' }}>
@@ -51,17 +55,37 @@ export function RiderPerformanceOverview() {
             </View><Txt style={{ fontSize: 10, color: palette.muted }}>{day.label}</Txt>
           </View>)}
         </View>
-        <Txt style={styles.muted}>{data.active} active jobs · {data.averageJobsPerDay} completed/day · {data.averageKilosPerJob == null ? 'No recorded weight yet' : `${data.averageKilosPerJob} kg/job on average`}</Txt>
-        <Txt style={{ color: palette.muted, fontSize: 11 }}>Trip times run from job acceptance to confirmed completion. Averages use jobs with recorded timing; completion rate excludes expired, declined, cancelled and reassigned offers. Pickup and delivery count as separate jobs. Days use Philippine time.</Txt>
+        <View testID="rider-week-summary" style={{ flexDirection: 'row', gap: 8, borderTopWidth: 1, borderTopColor: palette.line, paddingTop: 14 }}>
+          {[
+            { label: 'Active jobs', value: String(data.active) },
+            { label: 'Avg. jobs/day', value: String(data.averageJobsPerDay) },
+            { label: 'Avg. kg/job', value: data.averageKilosPerJob == null ? '—' : String(data.averageKilosPerJob) },
+          ].map(stat => <View key={stat.label} style={{ flex: 1, minWidth: 0, gap: 4 }}>
+            <Txt style={{ fontSize: 20, fontWeight: '700' }}>{stat.value}</Txt>
+            <Txt style={{ fontSize: 11, lineHeight: 16, color: palette.muted }}>{stat.label}</Txt>
+          </View>)}
+        </View>
+        <Txt style={{ color: palette.muted, fontSize: 11, lineHeight: 16 }}>Trip times: acceptance to completion. Pickups and deliveries count separately. Dates use Philippine time.</Txt>
       </Card>
-      <Card style={{ flex: width >= 1100 ? 1 : undefined, gap: 14 }}>
+      <Card testID="rider-recent-activity-card" style={{ flex: width >= 1100 ? 1 : undefined, gap: compactActivity ? 6 : 14 }}>
         <Txt style={styles.heading}>Recent job activity</Txt>
         {!data.recent.length && <Txt style={styles.muted}>Your job activity will appear here after your first assignment.</Txt>}
-        {data.recent.map(job => <View key={job.id} style={{ borderLeftWidth: 3, borderLeftColor: job.status === 'Completed' ? '#10B981' : palette.primary, paddingLeft: 12, gap: 5 }}>
+        {!!data.recent.length && <ScrollView key={showAllActivity ? 'expanded' : 'collapsed'} testID="rider-recent-activity-list" accessibilityLabel="Recent job activity" tabIndex={showAllActivity ? 0 : -1}
+          nestedScrollEnabled scrollEnabled={showAllActivity} showsVerticalScrollIndicator={showAllActivity}
+          style={{ flexGrow: 0, maxHeight: showAllActivity ? activityViewportHeight ?? 400 : undefined }} contentContainerStyle={{ gap: compactActivity ? 8 : 14, paddingRight: 6 }}>
+        {(showAllActivity ? data.recent : data.recent.slice(0, 3)).map((job, index) => <View key={job.id} testID={`rider-recent-job-${job.id}`}
+          onLayout={index === 4 ? event => { const { y, height } = event.nativeEvent.layout; setActivityViewportHeight(y + height); } : undefined}
+          style={{ borderLeftWidth: 3, borderLeftColor: job.status === 'Completed' ? '#10B981' : palette.primary, paddingLeft: 12, gap: compactActivity ? 4 : 5 }}>
           <Txt style={{ fontWeight: '600' }}>{job.stage} · Order {job.orderReference || `#${job.orderId}`}</Txt>
           <Txt style={styles.muted}>{job.shopName} · {job.status}</Txt>
           <Txt style={{ fontSize: 11, color: palette.muted }}>{new Date(job.updatedAt).toLocaleString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}{job.minutes == null ? '' : ` · ${job.minutes.toFixed(1)} min`}</Txt>
         </View>)}
+        </ScrollView>}
+        {data.recent.length > 3 && <Pressable accessibilityRole="button" accessibilityLabel={showAllActivity ? 'Show less recent activity' : 'Show all recent activity'} accessibilityState={{ expanded: showAllActivity }} onPress={() => setShowAllActivity(value => !value)}
+          style={({ pressed }) => ({ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 10, backgroundColor: pressed ? palette.soft : 'transparent' })}>
+          <Txt style={{ color: palette.primary, fontSize: 14, fontWeight: '600' }}>{showAllActivity ? 'Show less' : `Show all (${data.recent.length})`}</Txt>
+          {showAllActivity ? <ChevronUp size={18} color={palette.primary} /> : <ChevronDown size={18} color={palette.primary} />}
+        </Pressable>}
       </Card>
     </View>
   </View>;

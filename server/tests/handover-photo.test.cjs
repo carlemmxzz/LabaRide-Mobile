@@ -59,10 +59,10 @@ test('image access is limited to the involved customer, shop, assigned rider and
   assert.equal((await app.invoke('image', { params: { id: '10', photoId: '999' } })).code, 404);
   assert.equal((await app.invoke('image', { userId: 2, params: { id: '11', photoId: '1' } })).code, 403);
 });
-test('wrong handover types, invalid images and a fourth photo are rejected', async () => {
+test('wrong handover types, invalid images and replacement photos are rejected', async () => {
   const app = fixture();
   assert.equal((await app.invoke('upload', { body: { kind: 'CustomerDelivery', imageBase64: 'valid-photo' } })).code, 400);
   assert.equal((await app.invoke('upload', { body: { kind: 'CustomerPickup', imageBase64: 'bad-photo' } })).code, 400);
-  for (let i = 0; i < 3; i++) assert.equal((await app.invoke('upload')).code, 201);
-  assert.equal((await app.invoke('upload')).code, 409); assert.equal(app.photos.length, 3);
+  assert.equal((await app.invoke('upload')).code, 201);
+  assert.equal((await app.invoke('upload')).code, 409); assert.equal(app.photos.length, 1);
 });

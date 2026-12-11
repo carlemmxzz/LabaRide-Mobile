@@ -148,7 +148,7 @@ export function message(error: unknown) {
 export function notify(title: string, text: string) {
   void showDialog({ title, message: text, kind: "notice" });
 }
-export function confirmAction(title: string, text: string, options: { confirmLabel?: string; destructive?: boolean } = {}): Promise<boolean> {
+export function confirmAction(title: string, text: string, options: { confirmLabel?: string; destructive?: boolean; cancelDestructive?: boolean } = {}): Promise<boolean> {
   return showDialog({ title, message: text, kind: "confirm", ...options });
 }
 export function fail(error: unknown) {

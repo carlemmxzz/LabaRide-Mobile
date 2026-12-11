@@ -58,9 +58,8 @@ export function RiderProfileDesign() {
     <ProfileFact label="Year model" value={app.motorcycleYear ? String(app.motorcycleYear) : 'Not provided'} /><ProfileFact label="Plate / registration" value={app.plateNumber || 'Not provided'} />
     <ProfileFact label="Motorcycle ownership" value={app.registeredOwner ? 'Registered in my name' : 'Borrowed / purchased from another owner'} wide />
   </View>;
-  return <Screen header={<RiderHeader />} back={false}>
+  return <Screen header={<RiderHeader title="Your rider profile" subtitle="Your details and documents." />} back={false}>
     <View testID="rider-profile-page" style={{ gap: 20 }}>
-      <View style={{ gap: 5 }}><Txt style={{ color: palette.primary, fontSize: 10, letterSpacing: 1.1, fontWeight: '700' }}>RIDER ACCOUNT / SETTINGS</Txt><Txt accessibilityRole="header" style={styles.title}>Your rider profile</Txt><Txt style={styles.muted}>Your personal details, motorcycle information and submitted documents in one place.</Txt></View>
       <View accessibilityRole="tablist" accessibilityLabel="Rider profile sections" style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: palette.line }}>
         {[['overview', 'Overview'], ['personal', 'Personal information'], ['documents', 'Submitted documents']].map(([id, title]) => <Pressable key={id} accessibilityRole="tab" accessibilityLabel={`Rider profile: ${title}`} accessibilityState={{ selected: tab === id }} onPress={() => setTab(id)} style={({ pressed }) => ({ flex: 1, minWidth: 0, minHeight: 52, paddingHorizontal: 6, justifyContent: 'center', alignItems: 'center', borderBottomWidth: 3, borderBottomColor: tab === id ? palette.primary : 'transparent', backgroundColor: pressed ? palette.soft : 'transparent' })}><Txt style={{ fontSize: width < 480 ? 11 : 14, fontWeight: tab === id ? '600' : '500', textAlign: 'center', color: tab === id ? palette.primary : palette.muted }}>{title}</Txt></Pressable>)}
       </View>

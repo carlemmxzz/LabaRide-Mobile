@@ -1,10 +1,10 @@
-import { NotificationBell } from "./NotificationBell";
+import { ShopNotificationButton } from "./ShopNotificationButton";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { CheckCircle2, ChevronRight, Clock, WashingMachine } from "lucide-react-native";
 import { useOrders, type Order } from "./data";
-import { Button, Card, Empty, IconButton, Screen, SearchBox, Txt, money, usePalette } from "./ui";
+import { Button, Card, Empty, Screen, SearchBox, Txt, money, usePalette } from "./ui";
 import { StatusBadge } from "./OrderScreens";
 import { LiveOperationsButton } from "./LiveOperationsButton";
 import { ProcessingTimer } from "./ProcessingTimer";
@@ -117,7 +117,7 @@ export function ShopOrdersDesign() {
     setPage(0);
   }
   return <Screen title="Orders" back={false} background={palette.surface} maxWidth={width}
-    right={<View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><LiveOperationsButton /><IconButton label="Notifications" onPress={() => router.push({ pathname: "/shop/transactions/[flow]", params: { flow: "shop-notifications" } })}><NotificationBell shopMode size={22} color={palette.primary} /></IconButton></View>}>
+    right={<View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><LiveOperationsButton /><ShopNotificationButton /></View>}>
     <View style={{ gap: 20 }}>
       <View><Txt style={{ fontSize: 22, fontWeight: "700" }}>Your laundry orders</Txt><Txt style={{ color: palette.muted }}>Manage customer orders, laundry progress and handovers.</Txt></View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>{summaries.map(({ title, filter: value, Icon }) => {

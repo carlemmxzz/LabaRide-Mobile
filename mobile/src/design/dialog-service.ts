@@ -4,6 +4,7 @@ export interface DialogOptions {
   kind: "confirm" | "notice";
   confirmLabel?: string;
   destructive?: boolean;
+  cancelDestructive?: boolean;
   icon?: "logout";
   backdrop?: "blur";
   onConfirm?: () => Promise<void>;

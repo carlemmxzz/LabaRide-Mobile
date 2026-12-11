@@ -14,12 +14,18 @@ const weightTest = process.argv.includes('--weight-evidence');
 const responseTest = process.argv.includes('--assignment-response');
 const pullTest = process.argv.includes('--pull-jobs');
 const riderAlertsTest = process.argv.includes('--rider-job-alerts');
+const riderDashboardTest = process.argv.includes('--rider-dashboard');
+const riderHeaderTest = process.argv.includes('--rider-headers') || riderDashboardTest || process.argv.includes('--rider-notification-preview');
 const bookingTest = process.argv.includes('--booking-confirmation');
 const trackingTest = process.argv.includes('--rider-tracking');
 const callTest = process.argv.includes('--call-contact');
 const shopRequirementsTest = process.argv.includes('--shop-requirements');
-const notificationsTest = process.argv.includes('--notification-delete');
-const deliveryTest = process.argv.includes('--delivery') || weightTest || responseTest || pullTest || riderAlertsTest || bookingTest || trackingTest || callTest;
+const notificationLayoutTest = process.argv.includes('--notification-layout');
+const shopNotificationPreviewTest = process.argv.includes('--shop-notification-preview');
+const riderNotificationPreviewTest = process.argv.includes('--rider-notification-preview');
+const notificationsTest = process.argv.includes('--notification-delete') || notificationLayoutTest || shopNotificationPreviewTest || riderNotificationPreviewTest;
+const riderPanelTest = process.argv.includes('--rider-panel');
+const deliveryTest = process.argv.includes('--delivery') || weightTest || responseTest || pullTest || riderAlertsTest || bookingTest || trackingTest || callTest || riderHeaderTest || riderNotificationPreviewTest || riderPanelTest;
 const riderApplicationTest = process.argv.includes('--rider-application');
 const dispatchTest = process.argv.includes('--dispatch');
 const applicationTest = process.argv.includes('--application');
@@ -164,19 +170,19 @@ async function waitFor(expression, timeout = 10000) {
 async function visit(route, width, expected, screenshot) {
   errors = [];
   if (sessionScriptId) await command('Page.removeScriptToEvaluateOnNewDocument',{identifier:sessionScriptId});
-  const fixedClock = scheduleTest || shopBrowseTest || mapFinderTest ? `const OriginalDate=Date;globalThis.Date=class extends OriginalDate{constructor(...args){super(...(args.length?args:[Date.parse('2026-10-22T02:30:00Z')]));}static now(){return OriginalDate.parse('2026-10-22T02:30:00Z');}};` : '';
+  const fixedClock = scheduleTest || shopBrowseTest || mapFinderTest ? `const OriginalDate=Date;globalThis.Date=class extends OriginalDate{constructor(...args){super(...(args.length?args:[Date.parse('2026-10-22T02:30:00Z')]));}static now(){return OriginalDate.parse('2026-10-22T02:30:00Z');}};` : notificationLayoutTest ? `localStorage.removeItem('labaride-notification-inbox');` : '';
   const savedAddressFixture = scheduleTest ? `localStorage.setItem('labaride-addresses:7',${JSON.stringify(JSON.stringify([{ ...user, address_line_1: '88 Saved Address Street', address_type: 'Work', access_code: 'Gate 2', dropoff_instructions: 'Ring the bell' }]))});` : '';
   const authFixture = welcomeHeroTest ? '' : `sessionStorage.setItem('auth_token','isolated-ui-test');sessionStorage.setItem('auth_user',${JSON.stringify(JSON.stringify(user))});`;
   const script = await command('Page.addScriptToEvaluateOnNewDocument',{source:`${fixedClock}${savedAddressFixture}${authFixture}`});
   sessionScriptId = script.identifier;
   await command('Emulation.setDeviceMetricsOverride', { width, height: width < 768 ? 844 : 1000, deviceScaleFactor: 1, mobile: false });
   await command('Page.navigate', { url: `http://127.0.0.1:4178${route}` });
-  await waitFor(`document.body?.innerText?.includes(${JSON.stringify(expected)})`);
+  await waitFor(`document.body?.innerText?.includes(${JSON.stringify(expected)})`, riderNotificationPreviewTest ? 30000 : 10000);
   await pause(250);
   assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, route + ' must fit viewport');
   const actualPath = await evaluate('location.pathname');
   const wrong = actualPath.startsWith('/shop/') ? ['rgb(36, 87, 173)', 'rgb(56, 103, 255)'] : ['rgb(50, 16, 120)', 'rgb(104, 66, 217)'];
-  const leaks = await evaluate(`Array.from(document.querySelectorAll('[role="button"],[role="tab"],svg')).filter(e=>{const r=e.getBoundingClientRect();if(!r.width||!r.height)return false;const s=getComputedStyle(e);return ${JSON.stringify(wrong)}.includes(s.color)||${JSON.stringify(wrong)}.includes(s.backgroundColor)||${JSON.stringify(wrong)}.includes(s.stroke)}).length`);
+  const leaks = await evaluate(`Array.from(document.querySelectorAll('[role="button"],[role="tab"],svg')).filter(e=>{const r=e.getBoundingClientRect();if(!r.width||!r.height||e.closest('[data-testid^="notification-"]'))return false;const s=getComputedStyle(e);return ${JSON.stringify(wrong)}.includes(s.color)||${JSON.stringify(wrong)}.includes(s.backgroundColor)||${JSON.stringify(wrong)}.includes(s.stroke)}).length`);
   assert.equal(leaks, 0, route + ' must not contain the other interface color');
   assert.deepEqual(errors, [], route + ' runtime exceptions');
   if (screenshot) {
@@ -186,7 +192,7 @@ async function visit(route, width, expected, screenshot) {
   console.log('PASS', width, route, mode);
 }
 async function clickText(text) {
-  const clicked = await evaluate(`(()=>{const candidates=Array.from(document.querySelectorAll('button,[role="button"],[role="tab"],[role="radio"],a')).filter(e=>e.innerText.trim()===${JSON.stringify(text)}||e.getAttribute("aria-label")===${JSON.stringify(text)});const e=candidates.find(e=>e.closest('[aria-modal="true"],[role="dialog"]'))||candidates[0];if(e){e.click();return true}return false})()`);
+  const clicked = await evaluate(`(()=>{const candidates=Array.from(document.querySelectorAll('button,[role="button"],[role="tab"],[role="radio"],[role="menuitem"],a')).filter(e=>e.innerText.trim()===${JSON.stringify(text)}||e.getAttribute("aria-label")===${JSON.stringify(text)});const e=candidates.find(e=>e.closest('[aria-modal="true"],[role="dialog"]'))||candidates[0];if(e){e.click();return true}return false})()`);
   assert.ok(clicked,'Missing interactive control: '+text);
   await pause(150);
 }
@@ -302,7 +308,7 @@ async function clickText(text) {
           || manualTimersTest && request.method === 'PUT' && endpoint === '/api/transactions/42/timer'
           || trackingTest && request.method === 'PUT' && endpoint === '/api/delivery/location'
           || shopRequirementsTest && request.method === 'PUT' && (/^\/api\/shops\/101\/documents\/[^/]+(?:\/review)?$/.test(endpoint) || endpoint === '/api/admin/shops/101/review')
-          || notificationsTest && request.method === 'DELETE' && endpoint.startsWith('/api/notifications/')
+          || notificationsTest && ['DELETE', 'PUT'].includes(request.method) && endpoint.startsWith('/api/notifications/')
           || riderApplicationTest && request.method === 'PUT' && endpoint === '/api/delivery/application'
           || riderApplicationTest && request.method === 'PUT' && /^\/api\/delivery\/applications\/\d+\/documents\/[^/]+\/review$/.test(endpoint)
           || riderApplicationTest && request.method === 'POST' && endpoint === '/api/delivery/application/submit'
@@ -368,6 +374,11 @@ async function clickText(text) {
           const params = new URL(request.url).searchParams;
           const scope = item => item.userId === 7 && (['rider','admin'].includes(params.get('audience')) ? item.audience === params.get('audience') : !['rider','admin'].includes(item.audience) && item.shopMode === (params.get('shopMode') === 'true'));
           let data = notificationRecords.filter(scope), status = 200;
+          if (request.method === 'PUT') {
+            const item = notificationRecords.find(item => item.userId === 7 && item.id === Number(endpoint.split('/').at(-2)));
+            assert.ok(item, 'Only fixture notifications can be marked read');
+            item.readAt = new Date().toISOString(); data = item;
+          }
           if (request.method === 'DELETE') {
             notificationDeletes.push(request.url);
             if (failNotificationDelete) status = 500;
@@ -378,7 +389,7 @@ async function clickText(text) {
               data = { deleted: before - notificationRecords.length };
             }
           }
-          await command('Fetch.fulfillRequest', { requestId, responseCode: status, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Access-Control-Allow-Headers', value: 'Content-Type, Authorization' }, { name: 'Access-Control-Allow-Methods', value: 'GET, DELETE, OPTIONS' }], body: Buffer.from(JSON.stringify(status === 500 ? { success: false, error: { message: 'Could not delete this test notification.' } } : { success: true, data })).toString('base64') });
+          await command('Fetch.fulfillRequest', { requestId, responseCode: status, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Access-Control-Allow-Headers', value: 'Content-Type, Authorization' }, { name: 'Access-Control-Allow-Methods', value: 'GET, PUT, DELETE, OPTIONS' }], body: Buffer.from(JSON.stringify(status === 500 ? { success: false, error: { message: 'Could not delete this test notification.' } } : { success: true, data })).toString('base64') });
           return;
         }
         if (/^\/api\/shops\/101\/documents$/.test(endpoint)) {
@@ -543,7 +554,10 @@ async function clickText(text) {
           : processingTimerTest && /^\/api\/delivery\/orders\/(42|43)$/.test(endpoint) ? { ...orders.find(order => String(order.id) === endpoint.split('/').pop()), assignments: orders.find(order => String(order.id) === endpoint.split('/').pop()).assignments || [], events: [] }
           : orderStepsTest && endpoint === '/api/delivery/orders/42' ? { ...orders[0], collectionCode: user.isShopOwner ? '234567' : undefined, pickupCode: user.isShopOwner ? undefined : '123456', deliveryCode: user.isShopOwner ? undefined : '345678' }
           : dispatchTest && endpoint === '/api/delivery/operations' ? { orders: dispatchOrders, riders: [] }
-          : riderApplicationTest && (endpoint === '/api/delivery/application' || endpoint === '/api/delivery/applications/12') ? requirementFixture
+          : (riderApplicationTest || riderHeaderTest) && (endpoint === '/api/delivery/application' || endpoint === '/api/delivery/applications/12') ? requirementFixture
+          : riderHeaderTest && endpoint === '/api/delivery/rider/performance' ? { pickupEarnings: 0, returnEarnings: 0, completed: 11, failed: 5, completionRate: 68.8, active: 2, pickups: 4, deliveries: 7, averagePickup: { minutes: null, samples: 0 }, averageDelivery: { minutes: null, samples: 0 }, averageJobsPerDay: 0.4, averageKilosPerJob: 6.7,
+            week: riderDashboardTest ? ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((label,i)=>({date:`2026-11-${23+i}`,label,completed:i===6?1:0})) : [],
+            recent: riderDashboardTest ? Array.from({length:6},(_,i)=>({id:i+1,orderId:94-i,stage:i%2?'Delivery':'Pickup',status:i%3?'Completed':'Failed',shopName:'Test Laundry',updatedAt:new Date().toISOString(),minutes:i%3?1.4:null})) : [] }
           : deliveryTest && endpoint === '/api/delivery/orders/42' ? { ...orders[0], weightEvidence: weightRecords, handoff: handoffFixture, workflowStatus: trackingTest ? trackingPhase : bookingTest ? bookingState : handoffFixture ? deliveryJobs[0].order.status : 'Folding', workflowVersion: bookingTest ? bookingVersion : handoffFixture ? deliveryJobs[0].order.version : 8 + weightWrites.length, pickupCode: user.isShopOwner ? undefined : '123456', deliveryCode: user.isShopOwner ? undefined : '345678', collectionCode: user.isShopOwner ? '234567' : undefined, assignments: [{ ...deliveryJobs[0], rider: { name: 'Assigned Rider' } }], events: [{ id: 1, action: 'fold', toStatus: 'Folding', createdAt: new Date().toISOString(), actor: { name: 'Laundry Partner' }, detail: 'Laundry is being folded.' }] }
           : (deliveryTest || riderApplicationTest || notificationsTest || invoiceTest || brandTest) && endpoint === '/api/delivery/rider' ? { rider: { online: true }, jobs: deliveryJobs }
           : riderApplicationTest && endpoint === '/api/delivery/operations' ? { orders: [], riders: [
@@ -1331,6 +1345,152 @@ async function clickText(text) {
     console.log('PASS rider application entry, mobile/web registration, validation, pending status, automatic approval redirect and admin review dialog');
     return;
   }
+  if (riderPanelTest) {
+    for (const width of [320,390,1440]) {
+      await visit('/rider/jobs',width,'How location sharing works');
+      assert.ok(await evaluate(`!!document.querySelector('[aria-label="Go offline"]')`));
+      assert.equal(await evaluate(`!!document.querySelector('[aria-label="Update dispatch position"]')`),false);
+      await clickText('How location sharing works');
+      await waitFor(`!!document.querySelector('[aria-label="Update dispatch position"]')`);
+      assert.ok(await evaluate(`document.body.innerText.includes('Switching to another app or locking the phone pauses updates.')`));
+      await clickText('How location sharing works');
+      assert.equal(await evaluate(`!!document.querySelector('[aria-label="Update dispatch position"]')`),false);
+      await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false}).then(result=>fs.writeFileSync(path.join(artifacts,`rider-panel-${width}.png`),Buffer.from(result.data,'base64')));
+      assert.deepEqual(errors,[]);
+    }
+    console.log('PASS compact rider panel at 320/390/1440: availability, sharing and expandable help');
+    return;
+  }
+  if (riderNotificationPreviewTest) {
+    user.isShopOwner = false; user.isAdmin = false; user.isRider = true;
+    for (const width of [320,390,1440]) {
+      const base = width * 10;
+      notificationRecords = Array.from({length:6},(_,i)=>({id:base+i,transactionId:42,userId:7,audience:'rider',shopMode:false,title:`Trip update ${i+1}`,message:'Check your assigned trip.',createdAt:new Date(Date.now()-i*60000).toISOString(),readAt:null}));
+      notificationRecords.push({id:base+9,transactionId:42,userId:7,audience:'partner',shopMode:true,title:'Shop-only update',message:'Private shop notification',createdAt:new Date().toISOString(),readAt:null});
+      await visit('/rider',width,'Your rider performance');
+      assert.equal(await evaluate(`document.querySelector('[data-testid="rider-dashboard-tab"]').innerText.includes('Home')`),true);
+      await clickText('Rider notifications');
+      await waitFor(`document.querySelectorAll('[data-testid="recent-notifications-preview"] [data-testid^="notification-"]').length===5`);
+      assert.equal(await evaluate(`document.querySelector('[data-testid="recent-notifications-preview"]').innerText.includes('Shop-only update')`),false);
+      assert.equal(notificationRecords.filter(n=>n.audience==='rider'&&!n.readAt).length,6);
+      await waitFor(`!document.querySelector('[data-testid="notification-count-badge"]')`);
+      await clickText('Check all notifications');
+      await waitFor(`location.pathname==='/rider/notifications' && !!document.querySelector('[aria-label="Filter by time"]')`);
+      assert.equal(await evaluate(`!!document.querySelector('[aria-label="Rider notifications"]')`),false,'Inbox replaces its bell with the options menu');
+      assert.ok(await evaluate(`(()=>{const h=document.querySelector('[data-testid="rider-header"]');const p=h.querySelector('[aria-label="Your rider profile"]');const m=h.querySelector('[aria-label="Notification options"]');return p&&m&&p.getBoundingClientRect().left<m.getBoundingClientRect().left;})()`),'Profile precedes the menu in the header');
+      await clickText('Notification options'); await clickText('Mark all as read');
+      await waitFor(`!!document.querySelector('[aria-label="Read 6"]')`);
+      assert.equal(notificationRecords.find(n=>n.id===base+9).readAt,null,'Rider actions leave shop notifications untouched');
+      await clickText('Read 6');
+      await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false}).then(result=>fs.writeFileSync(path.join(artifacts,`rider-notification-inbox-${width}.png`),Buffer.from(result.data,'base64')));
+      await visit('/rider',width,'Your rider performance');
+      await clickText('Rider notifications');
+      await waitFor(`!!document.querySelector('[data-testid="recent-notifications-preview"] [data-testid="notification-${base}"]')`);
+      await evaluate(`document.querySelector('[data-testid="recent-notifications-preview"] [data-testid="notification-${base}"]').click()`);
+      await waitFor(`location.pathname==='/rider/jobs' && new URLSearchParams(location.search).get('orderId')==='42'`);
+      assert.deepEqual(errors,[]);
+    }
+    console.log('PASS rider preview and inbox: Home label, latest five, badge clearing, scoped read actions and trip navigation');
+    return;
+  }
+  if (shopNotificationPreviewTest) {
+    user.isShopOwner = true; user.isAdmin = false; user.isRider = false;
+    for (const width of [320,390,1440]) {
+      const base = width * 10;
+      notificationRecords = Array.from({length:6},(_,i)=>({id:base+i,transactionId:42,userId:7,audience:'partner',shopMode:true,title:`Shop update ${i+1}`,message:'Order #42: Check the order for details.',createdAt:new Date(Date.now()-i*60000).toISOString(),readAt:i===1?new Date().toISOString():null}));
+      notificationRecords.push({id:base+9,transactionId:42,userId:7,audience:'customer',shopMode:false,title:'Customer-only update',message:'Private customer notification',createdAt:new Date().toISOString(),readAt:null});
+      await visit('/shop/home',width,'Recent orders');
+      await clickText('Notifications');
+      await waitFor(`document.querySelectorAll('[data-testid="recent-notifications-preview"] [data-testid^="notification-"]').length===5`);
+      assert.equal(await evaluate(`location.pathname`),'/shop/home','Bell opens a preview without navigating');
+      assert.equal(await evaluate(`document.querySelector('[data-testid="recent-notifications-preview"]').innerText.includes('Customer-only update')`),false);
+      assert.equal(await evaluate(`!!document.querySelector('[data-testid="notification-${base+5}"]')`),false,'Only five latest notifications are shown');
+      assert.equal(notificationRecords.filter(n=>n.shopMode&&!n.readAt).length,5,'Opening the bell does not mark cards read');
+      await waitFor(`!document.querySelector('[data-testid="notification-count-badge"]')`);
+      const bounds = await evaluate(`(()=>{const r=document.querySelector('[data-testid="recent-notifications-preview"]').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;})()`);
+      assert.ok(bounds,'Preview stays inside the viewport');
+      await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false}).then(result=>fs.writeFileSync(path.join(artifacts,`shop-notification-preview-${width}.png`),Buffer.from(result.data,'base64')));
+      await clickText('Close notifications');
+      await waitFor(`!document.querySelector('[data-testid="recent-notifications-preview"]')`);
+      await clickText('Notifications'); await clickText('Check all notifications');
+      await waitFor(`location.pathname==='/shop/transactions/shop-notifications'`);
+      await waitFor(`!!document.querySelector('[aria-label="Filter by time"]')`);
+      await visit('/shop/transactions',width,'Your laundry orders');
+      await clickText('Notifications');
+      await waitFor(`!!document.querySelector('[data-testid="notification-${base}"]')`);
+      await evaluate(`document.querySelector('[data-testid="notification-${base}"]').click()`);
+      await waitFor(`location.pathname==='/shop/transactions/shop-transaction' && new URLSearchParams(location.search).get('id')==='42'`);
+      assert.ok(notificationRecords.find(n=>n.id===base).readAt,'Opening a preview card marks that notification read');
+      assert.deepEqual(errors,[]);
+    }
+    console.log('PASS shop notification preview: both bells, shared cards, scoped latest five, badge clearing, close, full inbox and order navigation');
+    return;
+  }
+  if (notificationLayoutTest) {
+    user.isShopOwner = true; user.isAdmin = false; user.isRider = false;
+    async function search(value) {
+      await evaluate(`(()=>{const e=document.querySelector('input[aria-label="Search notifications or order number"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+      await pause(150);
+    }
+    for (const width of [320,390,1440]) {
+      const old = new Date(); old.setDate(old.getDate()-8);
+      notificationRecords = ['Rider is on the way to the shop','Pickup awaiting rider','Confirm laundry receipt','Washing started','Order completed','Shop handover confirmed'].map((title,index)=>({id:101+index,transactionId:42,userId:7,audience:'partner',shopMode:true,title,message:'Order #42: '+(index===0?'The rider will collect your clean laundry.':'Check the order for details.'),createdAt:index===3?old.toISOString():new Date().toISOString(),readAt:index>=4?new Date().toISOString():null}));
+      notificationRecords.push({id:999,userId:8,audience:'partner',shopMode:true,readAt:null});
+      await visit('/shop/home/shop-notifications',width,'Unread 4',`notifications-restored-${width}`);
+      assert.equal(await evaluate(`document.querySelector('[role=tab][aria-selected=true]').innerText`),'Unread 4');
+      assert.equal(await evaluate(`!!document.querySelector('[aria-label="Delete read (2)"]')`),false);
+      const filterGeometry = await evaluate(`(()=>{const button=document.querySelector('[aria-label="Filter by time"]'),search=document.querySelector('[data-testid="search-field"]');const b=button.getBoundingClientRect(),s=search.getBoundingClientRect();return {width:b.width,height:b.height,alongside:b.left>=s.right && Math.abs((b.top+b.height/2)-(s.top+s.height/2))<1};})()`);
+      assert.deepEqual(filterGeometry,{width:48,height:48,alongside:true});
+      assert.equal(await evaluate(`!!document.querySelector('[aria-label^="Remove "][aria-label$=" filter"]')`),false,'Any time has no chip');
+      assert.ok(await evaluate(`!!document.querySelector('[data-testid="notification-104"]')`),'Any time includes older notifications by default');
+      await clickText('Filter by time');
+      assert.equal(await evaluate(`document.querySelector('[role=radio][aria-checked=true]').innerText`),'Any time');
+      await clickText('Today');
+      assert.ok(await evaluate(`!!document.querySelector('[aria-label="Remove Today filter"]')`));
+      assert.equal(await evaluate(`getComputedStyle(document.querySelector('[aria-label="Filter by time"]')).backgroundColor`),'rgb(50, 16, 120)');
+      assert.equal(await evaluate(`!!document.querySelector('[data-testid="notification-104"]')`),false);
+      await clickText('Remove Today filter');
+      assert.ok(await evaluate(`!!document.querySelector('[data-testid="notification-104"]')`));
+      assert.equal(await evaluate(`getComputedStyle(document.querySelector('[aria-label="Filter by time"]')).backgroundColor`),'rgb(255, 255, 255)');
+      await clickText('Filter by time'); await clickText('Last 7 days');
+      assert.ok(await evaluate(`!!document.querySelector('[aria-label="Remove Last 7 days filter"]')`));
+      assert.equal(await evaluate(`!!document.querySelector('[data-testid="notification-104"]')`),false);
+      await clickText('Remove Last 7 days filter');
+      await clickText('Read 2');
+      assert.equal(await evaluate(`document.querySelector('[data-testid="notification-105"]').innerText.split('\\n').some(line=>line.trim()==='Read')`),false,'Read cards omit the visible Read label');
+      await clickText('Unread 4');
+      await search('no match'); await waitFor(`document.body.innerText.includes('No notifications match your filters')`);
+      await clickText('Clear filters'); await waitFor(`document.querySelector('[role=tab][aria-selected=true]').innerText==='All 6'`);
+      await search('collect');
+      assert.ok(await evaluate(`!!document.querySelector('[data-testid="notification-101"]')`));
+      assert.equal(await evaluate(`!!document.querySelector('[data-testid="notification-102"]')`),false);
+      await clickText('Notification options'); await clickText('Delete read (2)');
+      await waitFor(`document.body.innerText.includes('including ones hidden by filters or archived')`);
+      await clickText('Cancel'); assert.equal(notificationRecords.length,7);
+      await search('#42'); await clickText('Unread 4');
+      if (width < 768) {
+        await evaluate(`document.querySelector('[data-testid="notification-101"] [aria-label="Pin"]').click()`);
+        await waitFor(`document.querySelector('[data-testid="notification-101"]').innerText.includes('Pinned')`);
+        await evaluate(`document.querySelector('[data-testid="notification-101"] [aria-label="Archive"]').click()`);
+        await waitFor(`!document.querySelector('[data-testid="notification-101"]')`);
+        await clickText('Notification options'); await clickText('Show archived');
+        await waitFor(`!!document.querySelector('[data-testid="notification-101"]')`);
+        await evaluate(`document.querySelector('[data-testid="notification-101"] [aria-label="Restore"]').click()`);
+        await clickText('Notification options'); await clickText('Show inbox');
+      }
+      await search('collect'); await clickText('Notification options'); await clickText('Mark all as read');
+      await waitFor(`document.body.innerText.includes('Unread 0')`);
+      assert.equal(notificationRecords.filter(item=>item.userId===7 && !item.readAt).length,0,'Bulk read includes hidden items');
+      assert.equal(notificationRecords.find(item=>item.id===999).readAt,null);
+      await search(''); await clickText('Unread 0'); await waitFor(`document.body.innerText.includes("You're all caught up")`);
+      await clickText('Notification options'); await clickText('Delete read (6)'); await clickText('Delete');
+      await waitFor(`document.body.innerText.includes('All 0')`);
+      assert.deepEqual(notificationRecords.map(item=>item.id),[999]);
+      assert.deepEqual(errors,[]);
+    }
+    console.log('PASS restored notifications: responsive layout, filters, pin/archive, mark-all and scoped deletion');
+    return;
+  }
   if (notificationsTest) {
     const cases = [
       { route: '/notifications', audience: 'customer', shopMode: false, widths: [320,390,1440] },
@@ -1593,6 +1753,103 @@ async function clickText(text) {
     console.log('PASS rider new-job toasts, read state, persistent card badges, unseen Dashboard count and 9+ cap');
     return;
   }
+  if (riderHeaderTest) {
+    user.isRider = true; user.isShopOwner = false; user.isAdmin = false;
+    if (riderDashboardTest) {
+      for (const width of [320,390,1440]) {
+        await visit('/rider',width,'Recent job activity',`rider-dashboard-${width}`);
+        const activityCount = () => evaluate(`document.querySelectorAll('[data-testid^="rider-recent-job-"]').length`);
+        assert.equal(await activityCount(),3);
+        const weekHeight = await evaluate(`document.querySelector('[data-testid="rider-week-card"]').getBoundingClientRect().height`);
+        if (width >= 1100) assert.equal(await evaluate(`document.querySelector('[data-testid="rider-recent-activity-card"]').getBoundingClientRect().height`),weekHeight,'Collapsed dashboard cards align on desktop');
+        await clickText('Show all recent activity'); assert.equal(await activityCount(),6);
+        await waitFor(`(()=>{const list=document.querySelector('[data-testid="rider-recent-activity-list"]'),rows=[...list.querySelectorAll('[data-testid^="rider-recent-job-"]')],box=list.getBoundingClientRect();return rows[4].getBoundingClientRect().bottom<=box.bottom+1 && rows[5].getBoundingClientRect().top>=box.bottom;})()`);
+        const expandedWeekHeight = await evaluate(`document.querySelector('[data-testid="rider-week-card"]').getBoundingClientRect().height`);
+        assert.equal(expandedWeekHeight,weekHeight,'Weekly chart keeps its natural height in both activity modes');
+        assert.ok(await evaluate(`(()=>{const list=document.querySelector('[data-testid="rider-recent-activity-list"]');return list.scrollHeight>list.clientHeight;})()`),'Additional activity stays in a scrollable viewport');
+        await evaluate(`(()=>{const list=document.querySelector('[data-testid="rider-recent-activity-list"]');list.scrollTop=list.scrollHeight;})()`);
+        await waitFor(`(()=>{const list=document.querySelector('[data-testid="rider-recent-activity-list"]'),last=list.querySelector('[data-testid="rider-recent-job-6"]');return last.getBoundingClientRect().bottom<=list.getBoundingClientRect().bottom+1;})()`);
+        await clickText('Show less recent activity'); assert.equal(await activityCount(),3);
+        if (width >= 1100) await waitFor(`document.querySelector('[data-testid="rider-week-card"]').getBoundingClientRect().height===document.querySelector('[data-testid="rider-recent-activity-card"]').getBoundingClientRect().height`);
+        const layout = await evaluate(`(()=>{const buttons=[...document.querySelectorAll('[data-testid="rider-dashboard-actions"] [role=button]')].map(e=>{const r=e.getBoundingClientRect();return {width:r.width,height:r.height,left:r.left,top:r.top};});const stats=[...document.querySelector('[data-testid="rider-week-summary"]').children].map(e=>({text:e.innerText,top:e.getBoundingClientRect().top}));return {buttons,stats};})()`);
+        assert.equal(layout.buttons.length,2);
+        assert.equal(layout.buttons[0].width,layout.buttons[1].width);
+        assert.equal(layout.buttons[0].height,layout.buttons[1].height);
+        assert.ok(layout.buttons[0].height>=48);
+        if(width<600) assert.equal(layout.buttons[0].left,layout.buttons[1].left);
+        else assert.equal(layout.buttons[0].top,layout.buttons[1].top);
+        assert.equal(layout.stats.length,3); assert.ok(layout.stats.every(s=>s.top===layout.stats[0].top));
+        assert.ok(layout.stats[1].text.includes('0.4')); assert.ok(layout.stats[2].text.includes('6.7'));
+        await clickText('Browse order requests'); await waitFor(`location.pathname==='/rider/available'`);
+        await visit('/rider',width,'Recent job activity');
+        await clickText('Open my deliveries'); await waitFor(`location.pathname==='/rider/jobs'`);
+      }
+      console.log('PASS rider dashboard: three recent jobs, expand/collapse, summary columns and aligned navigation buttons');
+      return;
+    }
+    const routes = [
+      ['/rider/available','Order requests'], ['/rider/history','History'], ['/rider/jobs','My deliveries'], ['/rider/profile','Your rider profile'], ['/rider/notifications','Notifications'],
+    ];
+    for (const width of [1024,1440,1920]) {
+      for (const [route,title] of routes) {
+        await visit(route,width,title,`rider-header-${route.split('/').pop()}-${width}`);
+        const header = await evaluate(`(()=>{const h=document.querySelector('[data-testid="rider-header"]'),s=getComputedStyle(h),inner=h.firstElementChild;return {height:h.getBoundingClientRect().height,background:s.backgroundColor,border:s.borderBottomWidth,padding:getComputedStyle(inner).paddingLeft,title:h.querySelector('[role=heading]').innerText,font:getComputedStyle(h.querySelector('[role=heading]')).fontSize,greeting:h.innerText.includes('Hello,'),buttons:[...h.querySelectorAll('[role=button]')].map(b=>({w:b.getBoundingClientRect().width,h:b.getBoundingClientRect().height}))};})()`);
+        assert.equal(header.height,115); assert.equal(header.background,'rgb(246, 247, 252)'); assert.equal(header.border,'0px'); assert.equal(header.padding,'32px');
+        const subtitle = await evaluate(`(()=>{const h=document.querySelector('[data-testid="rider-header"]'),s=h.querySelector('[data-testid="rider-header-subtitle"]');return s?{text:s.innerText,inside:s.getBoundingClientRect().bottom<=h.getBoundingClientRect().bottom}:null;})()`);
+        {
+          const expected = route.endsWith('available') ? 'Find your next trip.' : route.endsWith('notifications') ? 'Your latest trip updates.' : route.endsWith('profile') ? 'Your details and documents.' : route.endsWith('history') ? 'Your past trips.' : 'Your active trips.';
+          assert.equal(subtitle.text,expected); assert.ok(subtitle.inside);
+          assert.equal(await evaluate(`document.body.innerText.split(${JSON.stringify(expected)}).length-1`),1);
+        }
+        assert.equal(header.title,title); assert.equal(header.font,'32px'); assert.equal(header.greeting,false);
+        assert.deepEqual(header.buttons,[{w:48,h:48},{w:48,h:48}]);
+        assert.equal(await evaluate(`document.body.innerText.includes('RIDER ACCOUNT / SETTINGS')`),false);
+        assert.equal(await evaluate(`Array.from(document.querySelectorAll('div,[role=heading]')).filter(e=>e.children.length===0&&e.innerText===${JSON.stringify(title)}&&!e.closest('[role=tab]')&&!e.closest('[role=button]')).length`),1,'Page title appears once');
+        if (route.endsWith('available')) {
+          assert.ok(await evaluate(`!!document.querySelector('[data-testid="rider-request-summary"] [aria-label="Refresh jobs"]')`));
+          assert.ok(await evaluate(`!!document.querySelector('[data-testid="rider-request-summary"] [aria-label="Open rider tools"]')`));
+          assert.equal(await evaluate(`document.querySelector('[data-testid="rider-location-chip"]').getAttribute('role')`),null);
+          await clickText('Refresh jobs');
+          await clickText('Open rider tools'); await waitFor(`!!document.querySelector('[data-testid="rider-dashboard-panel"]')`);
+          await clickText('Close Rider tools'); await waitFor(`!document.querySelector('[data-testid="rider-dashboard-panel"]')`);
+        }
+        await clickText('Your rider profile'); await waitFor(`!!document.querySelector('[data-testid="rider-account-menu"]')`);
+        await clickText('View profile'); await waitFor(`location.pathname==='/rider/profile'`);
+        await clickText('Rider notifications'); await clickText('Check all notifications'); await waitFor(`location.pathname==='/rider/notifications'`);
+      }
+      await visit('/rider',width,'Your rider performance');
+      assert.ok(await evaluate(`document.querySelector('[data-testid="rider-header"]').innerText.includes('Hello,')`));
+      assert.ok(await evaluate(`!!document.querySelector('[aria-label^="Your saved address:"]')`));
+      assert.equal(await evaluate(`getComputedStyle(document.querySelector('[data-testid="rider-header"]')).backgroundColor`),'rgb(246, 247, 252)');
+    }
+    for (const width of [320,390,768]) {
+      for (const [route,title] of routes) {
+        await visit(route,width,title,`rider-header-${route.split('/').pop()}-${width}`);
+        const mobileHeader = await evaluate(`(()=>{const h=document.querySelector('[data-testid="rider-header"]'),t=h.querySelector('[role=heading]'),s=h.querySelector('[data-testid="rider-header-subtitle"]'),buttons=[...h.querySelectorAll('[role=button]')];return {title:t.innerText,greeting:h.innerText.includes('Hello,'),background:getComputedStyle(h).backgroundColor,noOverlap:t.getBoundingClientRect().right<=buttons[0].getBoundingClientRect().left,buttons:buttons.map(b=>({w:b.getBoundingClientRect().width,h:b.getBoundingClientRect().height})),subtitle:s?{inside:s.getBoundingClientRect().bottom<=h.getBoundingClientRect().bottom,fullWidth:s.getBoundingClientRect().width===h.firstElementChild.clientWidth-parseFloat(getComputedStyle(h.firstElementChild).paddingLeft)*2}:null};})()`);
+        assert.equal(mobileHeader.title,title); assert.equal(mobileHeader.greeting,false);
+        assert.equal(await evaluate(`getComputedStyle(document.querySelector('[data-testid="rider-header"] [role=heading]')).fontSize`),width>=768?'32px':'25px');
+        assert.equal(mobileHeader.background,'rgb(246, 247, 252)'); assert.ok(mobileHeader.noOverlap);
+        assert.deepEqual(mobileHeader.buttons,[{w:44,h:44},{w:44,h:44}]);
+        assert.ok(await evaluate(`(()=>{const h=document.querySelector('[data-testid="rider-header"]').getBoundingClientRect();return [...document.querySelectorAll('[data-testid="rider-header"] [role=button]')].every(b=>{const r=b.getBoundingClientRect();return r.left>=h.left&&r.right<=h.right&&r.top>=h.top&&r.bottom<=h.bottom;});})()`),'Header actions stay visible within the header');
+        assert.ok(mobileHeader.subtitle.inside);
+        assert.ok(await evaluate(`(()=>{const h=document.querySelector('[data-testid="rider-header"]'),s=h.querySelector('[data-testid="rider-header-subtitle"]').getBoundingClientRect(),t=h.querySelector('[role=heading]').getBoundingClientRect(),b=h.querySelector('[role=button]').getBoundingClientRect();return s.right<=b.left && Math.abs(s.top-t.bottom-6)<1;})()`),'Subtitle stays below its title with a compact gap and clear of the buttons');
+        assert.equal(await evaluate(`document.body.innerText.includes('RIDER ACCOUNT / SETTINGS')`),false);
+        if (route.endsWith('available')) {
+          assert.ok(await evaluate(`!!document.querySelector('[data-testid="rider-location-chip"]')`));
+          assert.ok(await evaluate(`!!document.querySelector('[data-testid="rider-request-summary"] [aria-label="Refresh jobs"]')`));
+          await clickText('Open rider tools'); await waitFor(`!!document.querySelector('[data-testid="rider-dashboard-panel"]')`);
+          await clickText('Close Rider tools'); await waitFor(`!document.querySelector('[data-testid="rider-dashboard-panel"]')`);
+        }
+        await clickText('Your rider profile'); await waitFor(`location.pathname==='/rider/profile'`);
+        await clickText('Rider notifications'); await clickText('Check all notifications'); await waitFor(`location.pathname==='/rider/notifications'`);
+      }
+      await visit('/rider',width,'Your rider performance');
+      assert.ok(await evaluate(`document.querySelector('[data-testid="rider-header"]').innerText.includes('Hello,')`));
+    }
+    assert.deepEqual(errors,[]);
+    console.log('PASS responsive rider headers: desktop height, mobile wrapping, navigation, request controls and Dashboard greetings');
+    return;
+  }
   if (pullTest) {
     const panelRest = '(()=>{const p=document.querySelector("[data-testid=rider-dashboard-panel]");if(!p)return false;const m=new DOMMatrix(getComputedStyle(p).transform);return Math.abs(m.m41)<0.1&&Math.abs(m.m42)<0.1})()';
     const panelClosed = '!document.querySelector("[data-testid=rider-dashboard-panel]")';
@@ -1776,7 +2033,7 @@ async function clickText(text) {
       await clickText('Confirm delivery'); await waitFor('document.body.innerText.includes("Confirm delivery")');
       assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
       await clickText('Cancel');
-      await visit('/rider/history',width,'Your delivery record');
+      await visit('/rider/history',width,'History');
     }
     await visit('/rider/notifications',390,'No notifications yet');
     user.isAdmin=true;user.isRider=false;

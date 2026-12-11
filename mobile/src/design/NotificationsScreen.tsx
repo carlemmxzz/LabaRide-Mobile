@@ -1,6 +1,6 @@
 import { RiderHeader } from './RiderHeader';
 import { Animated, PanResponder, Platform, Pressable, View, useWindowDimensions } from "react-native";
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useIsFocused } from "expo-router";
 import { toast } from "./toast-service";
 import { useNotifications, useNotificationVisibility, notificationQueryKey, type Notification } from "./useNotificationToasts";
@@ -12,6 +12,9 @@ import { Screen, Section, Txt, Empty, Button, styles, usePalette } from "./ui";
 import { api, fail, go, confirmAction, message } from "./data";
 import { QueryState } from "./UserScreens";
 import { useAuthStore } from "../store/authStore";
+import { NotificationCard } from './NotificationCard';
+import { NotificationInbox, ShopNotifications } from './ShopNotifications';
+import { markNotificationsRead } from './notification-presentation';
 import { useNotificationInboxStore } from "./notification-inbox-store";
 
 
@@ -44,7 +47,7 @@ export function NotificationsDesign({ shopMode = false, audience }: { shopMode?:
   const readCount = notifications.data?.filter(item => !!item.readAt).length || 0;
   const archivedIds = inboxState?.archived || [];
   const pinnedIds = inboxState?.pinned || [];
-  const visibleItems = (notifications.data || []).filter(item => mobile
+  const visibleItems = (notifications.data || []).filter(item => (mobile || shopMode || audience === 'rider')
     ? archivedIds.includes(item.id) === showArchived : true).sort((a, b) =>
       Number(pinnedIds.includes(b.id)) - Number(pinnedIds.includes(a.id)) || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   const pullResponder = useMemo(() => PanResponder.create({
@@ -83,7 +86,7 @@ export function NotificationsDesign({ shopMode = false, audience }: { shopMode?:
     if (pendingDelete.current) return;
     pendingDelete.current = true; setError('');
     try {
-      if (!swipeDelete && !await confirmAction(item ? 'Delete notification?' : 'Delete read notifications?', item ? 'Remove this notification from your list?' : `Remove read notifications from this list? Unread notifications will stay.`, { confirmLabel: 'Delete', destructive: true })) return;
+      if (!swipeDelete && !await confirmAction(item ? 'Delete notification?' : 'Delete read notifications?', item ? 'Remove this notification from your list?' : `Delete ALL ${readCount} read notifications, including ones hidden by filters or archived? Unread notifications will stay.`, { confirmLabel: 'Delete', destructive: true })) return;
       setDeleting(item?.id ?? 'read');
       if (item && !item.readAt) await api.put(`/notifications/${item.id}/read`, {});
       await api.delete(item ? `/notifications/${item.id}` : `/notifications/read?${scope}`);
@@ -98,7 +101,7 @@ export function NotificationsDesign({ shopMode = false, audience }: { shopMode?:
     try {
       if (!notification.readAt) {
         await api.put(`/notifications/${notification.id}/read`, {});
-        cache.setQueryData<Notification[]>(["notifications", user?.id, shopMode, audience], current =>
+        cache.setQueryData<Notification[]>(queryKey, current =>
           current?.map(item => item.id === notification.id ? { ...item, readAt: new Date().toISOString() } : item));
       }
       if (audience === 'rider') router.push({ pathname: '/rider/jobs', params: { orderId: String(notification.transactionId) } });
@@ -108,7 +111,43 @@ export function NotificationsDesign({ shopMode = false, audience }: { shopMode?:
     } catch (error) { fail(error); }
   }
 
-  return <Screen title="Notifications" maxWidth={960} scroll={false} brandedHeader={audience === 'admin'} header={audience === 'rider' ? <RiderHeader /> : undefined}>
+
+  async function markAll() {
+    setError('');
+    try {
+      const result = await markNotificationsRead((notifications.data || []).filter(item => !item.readAt).map(item => item.id), id => api.put(`/notifications/${id}/read`, {}));
+      const successful = new Set(result.successful);
+      const readAt = new Date().toISOString();
+      cache.setQueryData<Notification[]>(queryKey, current => current?.map(item => successful.has(item.id) ? { ...item, readAt: item.readAt || readAt } : item));
+      if (result.failed.length) setError(`${result.failed.length} notifications could not be marked as read. Please try again.`);
+      else toast.info({ title: 'All notifications marked as read' });
+      await cache.invalidateQueries({ queryKey: ['notifications', user?.id] });
+    } catch (failure) { setError(message(failure)); }
+  }
+  const renderItem = (item: Notification, shopName?: string) => mobile
+    ? <SwipeableNotificationRow key={item.id} item={item} archived={archivedIds.includes(item.id)} pinned={pinnedIds.includes(item.id)}
+        palette={palette} deleting={deleting !== null} onOpen={() => { void open(item); }} onPin={() => togglePin(inboxScope, item.id)}
+        onArchive={() => setArchived(inboxScope, item.id, !archivedIds.includes(item.id))} onDelete={fullSwipe => { void remove(item, fullSwipe); }} shopName={shopName} />
+    : <View key={item.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <NotificationCard style={{ flex: 1, minWidth: 0 }} item={item} shopName={shopName} pinned={pinnedIds.includes(item.id)} onPress={() => open(item)} />
+        {!shopMode && audience !== 'rider' && !!item.readAt && <Pressable accessibilityRole="button" accessibilityLabel={`Delete read notification for order ${item.transactionId}`} disabled={deleting !== null}
+          onPress={() => { void remove(item); }} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: palette.line, backgroundColor: 'white', opacity: deleting !== null ? 0.5 : 1 }}>
+          <Trash2 size={18} color={palette.danger} />
+        </Pressable>}
+      </View>;
+  const Inbox = shopMode ? ShopNotifications : NotificationInbox;
+  if (shopMode || audience === 'rider') return <Inbox renderHeader={audience === 'rider' ? menu => <RiderHeader title="Notifications" subtitle="Your latest trip updates." trailingAction={menu} /> : undefined} items={visibleItems} allItems={notifications.data || []} archived={showArchived} setArchived={setShowArchived}
+    loading={notifications.isLoading} error={notifications.error} actionError={error} retry={() => { void notifications.refetch(); }}
+    removeRead={() => { void remove(); }} markAll={markAll} busy={deleting !== null} renderItem={renderItem}
+    wrapList={(children: ReactNode) => <Animated.ScrollView {...(mobile ? pullResponder.panHandlers : {})} style={{ flex: 1, width: '100%' }}
+      contentContainerStyle={{ paddingBottom: 16 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+      scrollEventThrottle={16} onScroll={event => { scrollOffset.current = event.nativeEvent.contentOffset.y; }}>
+      {mobile && <Animated.View style={{ height: pullY, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' }}>
+        <Txt style={{ color: palette.muted, fontSize: 12 }}>{refreshing ? 'Loading new updates…' : pullReady ? 'Release to refresh' : 'Pull to refresh'}</Txt>
+      </Animated.View>}{children}
+    </Animated.ScrollView>} />;
+
+  return <Screen title="Notifications" maxWidth={960} scroll={false} brandedHeader={audience === 'admin'}>
     <Animated.ScrollView {...(mobile ? pullResponder.panHandlers : {})} style={{ flex: 1, width: '100%' }}
       contentContainerStyle={{ gap: 20 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
       scrollEventThrottle={16} onScroll={event => { scrollOffset.current = event.nativeEvent.contentOffset.y; }}>
@@ -121,7 +160,6 @@ export function NotificationsDesign({ shopMode = false, audience }: { shopMode?:
         </View>
       </Animated.View>}
     <View style={styles.stack}>
-      {audience === 'rider' && <Txt style={styles.title}>Updates</Txt>}
       {mobile && <View style={{ flexDirection: 'row', gap: 8 }}>
         {[
           { archived: false, label: `Inbox (${(notifications.data || []).filter(item => !archivedIds.includes(item.id)).length})` },
@@ -141,19 +179,7 @@ export function NotificationsDesign({ shopMode = false, audience }: { shopMode?:
         if (!items.length) return null;
         return <View key={group}>
           <Section title={mobile && showArchived ? "Archived" : group} />
-          {items.map(item => mobile ? <SwipeableNotificationRow key={item.id} item={item} archived={archivedIds.includes(item.id)} pinned={pinnedIds.includes(item.id)}
-            palette={palette} deleting={deleting !== null} onOpen={() => { void open(item); }} onPin={() => togglePin(inboxScope, item.id)}
-            onArchive={() => setArchived(inboxScope, item.id, !archivedIds.includes(item.id))} onDelete={(fullSwipe) => { void remove(item, fullSwipe); }} /> : <View key={item.id} testID={`notification-${item.id}`} style={{ marginBottom: 12, borderRadius: 12, backgroundColor: item.readAt ? palette.surface : palette.soft }}><Pressable accessibilityRole="button"
-            accessibilityLabel={`${item.readAt ? "Read" : "Unread"}: ${item.title}. ${item.message}`}
-            onPress={() => open(item)}
-            style={{ padding: 16, borderRadius: 12 }}>
-            <View style={styles.between}>
-              <Txt style={{ fontWeight: "700", color: palette.primary }}>{item.title}</Txt>
-              {!item.readAt && <Txt style={{ color: palette.primary }}>New</Txt>}
-            </View>
-            <Txt style={{ marginVertical: 6 }}>{item.message}</Txt>
-            <Txt style={styles.muted}>{new Date(item.createdAt).toLocaleString()}</Txt>
-          </Pressable>{!!item.readAt && <View style={{ paddingHorizontal: 16, paddingBottom: 12, alignItems: 'flex-end' }}><Button title="Delete" compact outline color={palette.danger} disabled={deleting !== null} busy={deleting === item.id} icon={<Trash2 size={15} color={palette.danger} />} onPress={() => { void remove(item); }} /></View>}</View>)}
+          {items.map(item => renderItem(item))}
         </View>;
       })}
       {!notifications.isLoading && !notifications.error && !visibleItems.length &&
@@ -163,8 +189,8 @@ export function NotificationsDesign({ shopMode = false, audience }: { shopMode?:
   </Screen>;
 }
 
-function SwipeableNotificationRow({ item, archived, pinned, palette, deleting, onOpen, onPin, onArchive, onDelete }: {
-  item: Notification; archived: boolean; pinned: boolean; palette: ReturnType<typeof usePalette>; deleting: boolean;
+function SwipeableNotificationRow({ item, archived, pinned, palette, deleting, onOpen, onPin, onArchive, onDelete, shopName }: {
+  shopName?: string; item: Notification; archived: boolean; pinned: boolean; palette: ReturnType<typeof usePalette>; deleting: boolean;
   onOpen: () => void; onPin: () => void; onArchive: () => void; onDelete: (fullSwipe: boolean) => void;
 }) {
   const translateX = useRef(new Animated.Value(0)).current;
@@ -188,7 +214,7 @@ function SwipeableNotificationRow({ item, archived, pinned, palette, deleting, o
       <Icon size={20} color="white" /><Txt style={{ color: 'white', fontSize: 11, fontWeight: '600' }}>{label}</Txt>
     </Pressable>;
   return <View testID={`notification-${item.id}`} onLayout={event => { rowWidth.current = event.nativeEvent.layout.width; }}
-    style={{ position: 'relative', overflow: 'hidden', marginBottom: 12, borderRadius: 12, minHeight: 124,
+    style={{ position: 'relative', overflow: 'hidden', marginBottom: 12, borderRadius: 18, minHeight: 124,
       backgroundColor: item.readAt ? palette.surface : palette.soft }}>
     <View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, flexDirection: 'row', justifyContent: 'space-between' }}>
       {action(pinned ? 'Unpin' : 'Pin', palette.primary, Pin, onPin)}
@@ -198,12 +224,7 @@ function SwipeableNotificationRow({ item, archived, pinned, palette, deleting, o
       </View>
     </View>
     <Animated.View {...pan.panHandlers} style={{ transform: [{ translateX }], backgroundColor: item.readAt ? palette.surface : palette.soft }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${item.readAt ? "Read" : "Unread"}: ${item.title}. ${item.message}${pinned ? '. Pinned' : ''}`}
-        onPress={onOpen} style={{ padding: 16, minHeight: 124, justifyContent: 'center' }}>
-        <View style={styles.between}><View style={[styles.row, { gap: 6, flex: 1 }]}>{pinned && <Pin size={14} color={palette.primary} />}<Txt style={{ fontWeight: '700', color: palette.primary }}>{item.title}</Txt></View>{!item.readAt && <Txt style={{ color: palette.primary }}>New</Txt>}</View>
-        <Txt style={{ marginVertical: 6 }}>{item.message}</Txt>
-        <Txt style={styles.muted}>{new Date(item.createdAt).toLocaleString()}</Txt>
-      </Pressable>
+      <NotificationCard item={item} shopName={shopName} pinned={pinned} testID={`notification-card-${item.id}`} onPress={onOpen} />
     </Animated.View>
   </View>;
 }

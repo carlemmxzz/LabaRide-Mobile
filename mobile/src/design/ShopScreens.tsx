@@ -1,4 +1,4 @@
-import { NotificationBell } from "./NotificationBell";
+import { ShopNotificationButton } from "./ShopNotificationButton";
 import { toast } from "./toast-service";
 import { ORDERS_PER_PAGE, PageControls } from "./Pagination";
 import { useEffect, useState, useRef } from "react";
@@ -91,6 +91,7 @@ export function RegisterShopDesign() {
   const cache = useQueryClient();
   const applicationPalette = usePalette();
   const { width: applicationWidth } = useWindowDimensions();
+  const wideApplication = applicationWidth >= 900;
   const [editingRejected, setEditingRejected] = useState(false);
   function editRejected() {
     if (!owned.data) return;
@@ -144,7 +145,7 @@ export function RegisterShopDesign() {
   }
   if (!auth.user) return <Redirect href="/(auth)/login" />;
   return <Screen>
-    <View style={{ width: "100%", maxWidth: 1040, alignSelf: "center", paddingTop: 8, gap: 24 }}>
+    <View style={{ width: "100%", maxWidth: 1120, alignSelf: "center", paddingTop: 8, gap: wideApplication ? 18 : 14 }}>
       <View style={[styles.between, { marginBottom: 4 }]}>
         <Brand />
         <Pressable accessibilityRole="button" accessibilityLabel="Back to Profile" onPress={() => router.replace("/(user)/profile")}
@@ -164,6 +165,7 @@ export function RegisterShopDesign() {
         <FormError error={error} />
         <ShopRequirementsPanel shopId={owned.data.id} />
       </> : !owned.isLoading && !owned.error && <>
+<<<<<<< HEAD
         <Txt style={[styles.muted, { marginBottom: 20 }]}>Save your shop details, then upload DTI or SEC registration, TIN proof, and a Mayor’s Permit. An admin must verify your documents and approve the shop before it goes live.</Txt>
         <Section title="Shop Information" />
         {[["shopName", "Shop Name *"], ["contactNumber", "Contact Number *"]].map(([key, label]) =>
@@ -173,12 +175,34 @@ export function RegisterShopDesign() {
         <Txt style={styles.muted}>The map pin is optional when you submit your application, but an admin must review it before approving your shop.</Txt>
         <Section title="Business Hours" />
         <View style={styles.row}>
+=======
+        <Card style={{ gap: 8, backgroundColor: applicationPalette.soft, borderColor: applicationPalette.line }}>
+          <Txt style={{ color: applicationPalette.primary, fontSize: 12, fontWeight: '700', letterSpacing: 0.5 }}>STEP 1 - SHOP DETAILS</Txt>
+          <Txt style={{ color: applicationPalette.muted, lineHeight: 21 }}>After saving these details, upload your DTI or SEC registration, TIN proof, and Mayor's Permit. Your shop goes live after admin approval.</Txt>
+        </Card>
+        <Card style={{ gap: 14 }}>
+          <Section title="Shop Information" />
+          <View style={{ flexDirection: wideApplication ? 'row' : 'column', gap: wideApplication ? 16 : 0, alignItems: 'flex-start' }}>
+            {[ ["shopName", "Shop Name *"], ["contactNumber", "Contact Number *"]].map(([key, label]) =>
+              <View key={key} style={{ flex: 1, width: wideApplication ? undefined : '100%', minWidth: 0 }}><Field label={label} value={values[key]} onChangeText={value => setValues(current => ({ ...current, [key]: value }))} /></View>)}
+          </View>
+        </Card>
+        <Card style={{ gap: 14 }}>
+          <Section title="Shop Address" />
+          <AddressFields values={values} setValues={setValues} columns={wideApplication ? 2 : 1} />
+          <Txt style={{ color: applicationPalette.muted, fontSize: 12, lineHeight: 19 }}>A map pin is optional for submission. An admin will review the address before approval.</Txt>
+        </Card>
+        <Card style={{ gap: 14 }}>
+          <Section title="Business Hours" />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
+>>>>>>> d8c0f022df0ece90680b3b9b06968c9c0fc5b9ea
           {[["openingTime", "Opening Time *", "08:00"], ["closingTime", "Closing Time *", "18:00"]].map(([key, label, initialValue]) =>
-            <View key={key} style={styles.grow}><PickerField label={label} mode="time" value={values[key]} initialValue={initialValue}
+            <View key={key} style={{ flex: 1, minWidth: wideApplication ? 220 : 140 }}><PickerField label={label} mode="time" value={values[key]} initialValue={initialValue}
               onChange={value => setValues(current => ({ ...current, [key]: value }))} /></View>)}
-        </View>
+          </View>
+        </Card>
         <FormError error={error} />
-        <Button title={editingRejected ? "Resubmit for Approval" : "Submit for Approval"} busy={busy} onPress={submit} style={{ marginVertical: 24 }} />
+        <Button title={editingRejected ? "Resubmit for Approval" : "Submit shop details"} busy={busy} onPress={submit} style={{ width: wideApplication ? 260 : '100%', alignSelf: wideApplication ? 'flex-end' : 'stretch', marginVertical: 8 }} />
         {editingRejected && <Button title="Cancel" outline onPress={() => setEditingRejected(false)} />}
       </>}
     </View>
@@ -339,7 +363,7 @@ export function ShopHomeDesign() {
   const owned = useOwnedShop();
   const orders = useOrders(true);
   const list = orders.data || [];
-  const actions = <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>{owned.data && <LiveOperationsButton />}<IconButton label="Notifications" onPress={() => go("shop-notifications")}><NotificationBell shopMode size={22} color={palette.primary} /></IconButton></View>;
+  const actions = <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>{owned.data && <LiveOperationsButton />}<ShopNotificationButton /></View>;
   return <Screen title={owned.data ? undefined : "Dashboard"} back={false} right={actions} maxWidth={width}>
     <View style={styles.stack}>
       <QueryState loading={owned.isLoading || orders.isLoading} error={owned.error || orders.error} retry={() => { owned.refetch(); orders.refetch(); }} />
