@@ -196,8 +196,26 @@ async function clickText(text) {
   assert.ok(clicked,'Missing interactive control: '+text);
   await pause(150);
 }
+async function uploadProfilePhoto() {
+  await evaluate(`Array.from(document.querySelectorAll('[aria-label="Profile photo options"]')).find(e=>e.checkVisibility()).click()`);
+  await clickText('Change photo');
+  await waitFor('!!document.querySelector("input[type=file]")');
+  const {root}=await command('DOM.getDocument');
+  const {nodeId}=await command('DOM.querySelector',{nodeId:root.nodeId,selector:'input[type=file]'});
+  await command('DOM.setFileInputFiles',{nodeId,files:[path.join(artifacts,'upload-test.jpg')]});
+  const writesBeforeCrop = settingsWrites.length;
+  await waitFor(`!!document.querySelector('[aria-label="Crop profile photo"] [aria-label="Use photo"]:not([aria-disabled="true"])')`);
+  assert.equal(settingsWrites.length, writesBeforeCrop, 'Photo selection waits for crop confirmation');
+  await evaluate(`(() => {
+    const zoom = document.querySelector('[aria-label="Crop profile photo"] input[type="range"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(zoom, '2');
+    zoom.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await clickText('Use photo');
+  await waitFor(`Array.from(document.querySelectorAll('[aria-label="Profile photo"]')).some(e=>e.checkVisibility()) && Array.from(document.querySelectorAll('[aria-label="Save Changes"]')).some(e=>e.checkVisibility() && e.getAttribute('aria-disabled') !== 'true')`);
+}
 (async () => {
-  if (photoTest || riderApplicationTest || weightTest || shopRequirementsTest || desktopSettingsTest || customerProfileTest || analyticsTest) {
+  if (photoTest || riderApplicationTest || weightTest || shopRequirementsTest || desktopSettingsTest || customerProfileTest || riderPanelTest || analyticsTest) {
     const sharp = require('../../server/node_modules/sharp');
     photoBytes = await sharp({ create: { width: 240, height: 160, channels: 3, background: '#2457AD' } }).jpeg().toBuffer();
     if (!analyticsTest) fs.writeFileSync(path.join(artifacts,'upload-test.jpg'),photoBytes);
@@ -270,8 +288,16 @@ async function clickText(text) {
           await command('Fetch.fulfillRequest', {requestId,responseCode:broken?404:200,responseHeaders:[{name:'Content-Type',value:'image/jpeg'}],body:broken?'':photoBytes.toString('base64')});
           return;
         }
-        if(customerProfileTest && endpoint==='/api/users/7/photo') {
-          if(request.method==='PUT') { const body=JSON.parse(request.postData);assert.ok(body.imageBase64);settingsWrites.push({endpoint});user.photoUrl='/api/users/7/photo?v=1'; }
+        if((customerProfileTest || riderPanelTest) && endpoint==='/api/users/7/photo') {
+          if(request.method==='PUT') {
+            const body = JSON.parse(request.postData);
+            const { width, height } = await require('../../server/node_modules/sharp')(Buffer.from(body.imageBase64, 'base64')).metadata();
+            assert.equal(width, height, 'The uploaded profile photo is square');
+            assert.equal(width, 80, 'The crop uses the selected zoom on the 240 × 160 source');
+            settingsWrites.push({endpoint});
+            user.photoUrl = `/api/users/7/photo?v=${settingsWrites.length}`;
+          }
+          if(request.method==='DELETE') { settingsWrites.push({endpoint, method:'DELETE'});user.photoUrl=null; }
           const binary=request.method==='GET';
           await command('Fetch.fulfillRequest',{requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:binary?'image/jpeg':'application/json'},{name:'Access-Control-Allow-Origin',value:'*'},{name:'Access-Control-Allow-Headers',value:'Content-Type, Authorization'},{name:'Access-Control-Allow-Methods',value:'GET, PUT, DELETE, OPTIONS'}],body:binary?photoBytes.toString('base64'):Buffer.from(JSON.stringify({success:true,data:{photoUrl:user.photoUrl}})).toString('base64')});return;
         }
@@ -317,11 +343,12 @@ async function clickText(text) {
           || servicesTest && request.method === 'POST' && endpoint === '/api/shops/101/kilo-prices'
           || approvalTest && request.method === 'PUT' && ['/api/admin/shops/101/review','/api/shops/101/application'].includes(endpoint)
           || (desktopSettingsTest || customerProfileTest) && request.method === 'PUT' && ['/api/users/7','/api/users/7/password','/api/shops/101'].includes(endpoint)
+          || riderPanelTest && request.method === 'PUT' && endpoint === '/api/users/7'
           || applicationTest && request.method === 'POST' && endpoint === '/api/auth/verify-token'
           || approvalTest && request.method === 'POST' && endpoint === '/api/auth/login', 'UI smoke tests must not mutate real records');
         if (mode === 'loading') await pause(2500);
         if (closing) return;
-        if ((desktopSettingsTest || customerProfileTest) && request.method === 'PUT') {
+        if ((desktopSettingsTest || customerProfileTest || riderPanelTest) && request.method === 'PUT') {
           const body = JSON.parse(request.postData);
           settingsWrites.push({ endpoint, body });
           if (endpoint === '/api/users/7') Object.assign(user, body);
@@ -554,7 +581,7 @@ async function clickText(text) {
           : processingTimerTest && /^\/api\/delivery\/orders\/(42|43)$/.test(endpoint) ? { ...orders.find(order => String(order.id) === endpoint.split('/').pop()), assignments: orders.find(order => String(order.id) === endpoint.split('/').pop()).assignments || [], events: [] }
           : orderStepsTest && endpoint === '/api/delivery/orders/42' ? { ...orders[0], collectionCode: user.isShopOwner ? '234567' : undefined, pickupCode: user.isShopOwner ? undefined : '123456', deliveryCode: user.isShopOwner ? undefined : '345678' }
           : dispatchTest && endpoint === '/api/delivery/operations' ? { orders: dispatchOrders, riders: [] }
-          : (riderApplicationTest || riderHeaderTest) && (endpoint === '/api/delivery/application' || endpoint === '/api/delivery/applications/12') ? requirementFixture
+          : (riderApplicationTest || riderHeaderTest || riderPanelTest) && (endpoint === '/api/delivery/application' || endpoint === '/api/delivery/applications/12') ? requirementFixture
           : riderHeaderTest && endpoint === '/api/delivery/rider/performance' ? { pickupEarnings: 0, returnEarnings: 0, completed: 11, failed: 5, completionRate: 68.8, active: 2, pickups: 4, deliveries: 7, averagePickup: { minutes: null, samples: 0 }, averageDelivery: { minutes: null, samples: 0 }, averageJobsPerDay: 0.4, averageKilosPerJob: 6.7,
             week: riderDashboardTest ? ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((label,i)=>({date:`2026-11-${23+i}`,label,completed:i===6?1:0})) : [],
             recent: riderDashboardTest ? Array.from({length:6},(_,i)=>({id:i+1,orderId:94-i,stage:i%2?'Delivery':'Pickup',status:i%3?'Completed':'Failed',shopName:'Test Laundry',updatedAt:new Date().toISOString(),minutes:i%3?1.4:null})) : [] }
@@ -704,21 +731,16 @@ async function clickText(text) {
     assert.equal(await evaluate(`Array.from(document.querySelectorAll('input[aria-label="Email Address"]')).find(e=>e.checkVisibility()).readOnly`),true);
     await input('Name','Updated Customer');await input('Contact Number','099a98887777x123');
     await waitFor('document.querySelector(\'[aria-label="Contact Number"]\').value === "09998887777"');
-    await clickText('Gender');
-    for (const option of ['Male','Female','Non-binary','Prefer not to say']) {
-      await waitFor(`Array.from(document.querySelectorAll('[aria-label="Gender options"] [role="radio"]')).some(radio => radio.textContent.trim() === ${JSON.stringify(option)})`);
-    }
-    await clickText('Non-binary');await input('Birthdate','1996-06-15');
-    await evaluate(`Array.from(document.querySelectorAll('[aria-label="Profile photo options"]')).find(e=>e.checkVisibility()).click()`);
-    await clickText('Change photo');await waitFor('!!document.querySelector("input[type=file]")');
-    const {root:photoRoot}=await command('DOM.getDocument');const {nodeId:photoInput}=await command('DOM.querySelector',{nodeId:photoRoot.nodeId,selector:'input[type=file]'});
-    await command('DOM.setFileInputFiles',{nodeId:photoInput,files:[path.join(artifacts,'upload-test.jpg')]});
+    await clickText('Sex assigned at birth');
+    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('[aria-label="Sex assigned at birth options"] [role="radio"]')).map(radio => radio.textContent.trim())`), ['Male', 'Female']);
+    await clickText('Female');await input('Birthdate','1996-06-15');
+    await uploadProfilePhoto();
     await waitFor('document.body.innerText.includes("Photo updated")');
     assert.equal(await evaluate(`Array.from(document.querySelectorAll('input[aria-label="Name"]')).find(e=>e.checkVisibility()).value`),'Updated Customer','Changing the photo preserves unsaved form fields');
-    await clickText('Save Changes');await waitFor(`!${saveBar} && ${nameField}.value === "Updated Customer"`);
-    await clickText('Back to profile');await waitFor('document.body.innerText.includes("Updated Customer")');
+    await clickText('Save Changes');
+    await waitFor('!document.querySelector("[data-testid=profile-settings-form]") && document.body.innerText.includes("Updated Customer")');
     const profileWrite=settingsWrites.find(write=>write.endpoint==='/api/users/7');
-    assert.deepEqual(profileWrite.body,{name:'Updated Customer',phone:'09998887777',birthdate:'1996-06-15',gender:'Non-binary'});
+    assert.deepEqual(profileWrite.body,{name:'Updated Customer',phone:'09998887777',birthdate:'1996-06-15',gender:'Female'});
     await clickText('Addresses');await waitFor('document.body.innerText.includes("Your Addresses")');
     await visit('/profile',1440,'Personal details');await clickText('Transactions');await waitFor('location.pathname==="/history"');
     await visit('/edit-profile',1440,'Profile details');await clickText('Edit address');await waitFor('document.body.innerText.includes("Edit Address & Map Pin")');
@@ -731,6 +753,12 @@ async function clickText(text) {
     await visit('/profile',1440,'Personal details');await clickText('Logout');await waitFor('!!document.querySelector("[data-testid=app-dialog]")');await clickText('Cancel');await waitFor('!document.querySelector("[data-testid=app-dialog]")');
     await clickText('Switch to Shop Mode');await waitFor('location.pathname==="/shop/profile"');
     assert.equal(settingsWrites.length,2,'Only the photo upload and explicit profile save write data');
+    await visit('/edit-profile',1440,'Profile details');
+    await waitFor('!document.querySelector("[data-testid=customer-profile-save-bar]")');
+    await uploadProfilePhoto();
+    await clickText('Save Changes');
+    await waitFor('!document.querySelector("[data-testid=profile-settings-form]") && document.body.innerText.includes("Updated Customer")');
+    assert.equal(settingsWrites.length,4,'A photo-only edit enables Save Changes and closes the customer editor');
     assert.deepEqual(errors,[]);console.log('PASS responsive customer profile/edit, photo upload preserving drafts, profile save, read-only email, address/history/security navigation, cancelled deletion/logout and shop switch');return;
   }
   if(mapFinderTest) {
@@ -1346,6 +1374,9 @@ async function clickText(text) {
     return;
   }
   if (riderPanelTest) {
+    async function input(label, value) {
+      await evaluate(`(()=>{const e=document.querySelector('input[aria-label="${label}"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    }
     for (const width of [320,390,1440]) {
       await visit('/rider/jobs',width,'How location sharing works');
       assert.ok(await evaluate(`!!document.querySelector('[aria-label="Go offline"]')`));
@@ -1356,9 +1387,63 @@ async function clickText(text) {
       await clickText('How location sharing works');
       assert.equal(await evaluate(`!!document.querySelector('[aria-label="Update dispatch position"]')`),false);
       await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false}).then(result=>fs.writeFileSync(path.join(artifacts,`rider-panel-${width}.png`),Buffer.from(result.data,'base64')));
+      await visit('/rider/profile', width, 'Your rider profile');
+      await waitFor(`!!document.querySelector('[data-testid="rider-profile-document-ApplicantPhoto"]')`);
+      assert.equal(await evaluate(`!!document.querySelector('[aria-label="Rider profile sections"]')`), false);
+      await clickText('Edit profile');
+      await waitFor(`location.pathname === '/rider/edit-profile' && !!document.querySelector('[data-testid="rider-edit-profile-page"] input[aria-label="Name"]')`);
+      await waitFor(`document.querySelector('input[aria-label="Name"]').value === ${JSON.stringify(user.name)}`);
+      assert.equal(await evaluate(`document.querySelector('input[aria-label="Email Address"]').readOnly`), true);
+      assert.equal(await evaluate(`!!document.querySelector('[aria-label="Back to profile"]')`), false);
+      assert.equal(await evaluate(`getComputedStyle(document.querySelector('[data-testid="rider-profile-actions"]')).flexDirection`), 'row');
+      const writesBefore = settingsWrites.length;
+      await input('Name', `Updated Rider ${width}`);
+      await input('Contact Number', '09998887777');
+      await clickText('Sex assigned at birth');
+      assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('[aria-label="Sex assigned at birth options"] [role="radio"]')).map(radio => radio.textContent.trim())`), ['Male', 'Female']);
+      const sex = user.gender === 'Female' ? 'Male' : 'Female';
+      await clickText(sex);
+      assert.equal(settingsWrites.length, writesBefore, 'Editing fields does not save before confirmation');
+      await uploadProfilePhoto();
+      await waitFor('document.body.innerText.includes("Photo updated")');
+      assert.equal(await evaluate(`document.querySelector('input[aria-label="Name"]').value`), `Updated Rider ${width}`, 'Photo upload preserves unsaved rider details');
+      await waitFor(`Array.from(document.querySelectorAll('[aria-label="Profile photo"]')).some(e=>e.checkVisibility())`);
+      await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false}).then(result=>fs.writeFileSync(path.join(artifacts,`rider-edit-profile-photo-${width}.png`),Buffer.from(result.data,'base64')));
+      await clickText('Save Changes');
+      await waitFor('document.body.innerText.includes("Profile updated")');
+      assert.equal(settingsWrites.length, writesBefore + 2);
+      assert.equal(settingsWrites.at(-1).body.name, `Updated Rider ${width}`);
+      assert.equal(settingsWrites.at(-1).body.gender, sex);
+      assert.equal(settingsWrites.at(-1).body.email, undefined, 'Read-only email is never submitted');
+      await waitFor(`location.pathname === '/rider/profile' && document.body.innerText.includes('Updated Rider ${width}')`);
+      await waitFor(`Array.from(document.querySelectorAll('[aria-label="Profile photo"]')).some(e=>e.checkVisibility())`);
+      await visit('/rider/edit-profile', width, 'Profile details');
+      await waitFor(`document.querySelector('input[aria-label="Name"]').value === 'Updated Rider ${width}'`);
+      await visit('/edit-profile', width, 'Profile details');
+      await waitFor(`location.pathname === '/rider/edit-profile'`);
+      await input('Name', 'Discard this rider change');
+      await clickText('Cancel');
+      await waitFor(`location.pathname === '/rider/profile'`);
+      assert.equal(settingsWrites.length, writesBefore + 2, 'Cancel does not save changes');
+      await clickText('Edit profile');
+      await waitFor(`document.querySelector('input[aria-label="Name"]')?.value === 'Updated Rider ${width}'`);
+      await evaluate(`Array.from(document.querySelectorAll('[aria-label="Profile photo options"]')).find(e=>e.checkVisibility()).click()`);
+      await clickText('Remove photo');
+      await clickText('Remove Photo');
+      await waitFor('document.body.innerText.includes("Photo removed")');
+      await waitFor(`!Array.from(document.querySelectorAll('[aria-label="Profile photo"]')).some(e=>e.checkVisibility())`);
+      assert.equal(settingsWrites.at(-1).method, 'DELETE');
+      await waitFor(`document.querySelector('[data-testid="rider-profile-actions"] [aria-label="Save Changes"]').getAttribute('aria-disabled') !== 'true'`);
+      await clickText('Save Changes');
+      await waitFor(`location.pathname === '/rider/profile'`);
+      await clickText('Edit profile');
+      await waitFor(`document.querySelector('[data-testid="rider-profile-actions"] [aria-label="Save Changes"]').getAttribute('aria-disabled') === 'true'`);
+      await uploadProfilePhoto();
+      await clickText('Save Changes');
+      await waitFor(`location.pathname === '/rider/profile'`);
       assert.deepEqual(errors,[]);
     }
-    console.log('PASS compact rider panel at 320/390/1440: availability, sharing and expandable help');
+    console.log('PASS rider panel at 320/390/1440: photo upload/remove, preserved drafts, edit, save, cancel, refresh and legacy links');
     return;
   }
   if (riderNotificationPreviewTest) {
@@ -2671,7 +2756,8 @@ async function clickText(text) {
     await visit('/shop/transactions/shop-transaction?id=42',1440,'Rider arrived at the shop');
     assert.ok(await evaluate('document.querySelector("[data-testid=order-step-content]").innerText.includes("Confirm the handover")'));
     const riderInfo=await evaluate('document.querySelector("[data-testid=assigned-return-rider]").innerText');
-    assert.ok(riderInfo.includes('Alex Santos')&&riderInfo.includes('Rider ID #22')&&riderInfo.includes('09123456789'));
+    assert.ok(riderInfo.includes('Alex Santos')&&riderInfo.includes('09123456789'));
+    assert.ok(!riderInfo.includes('Rider ID')&&!riderInfo.includes('#22'));
     assert.ok(await evaluate('!!document.querySelector("[data-testid=rider-avatar-fallback]")'));
     await evaluate('document.querySelector("[data-testid=assigned-return-rider] [aria-label=Call]").click()');
     await waitFor('document.body.innerText.includes("Copy number")');

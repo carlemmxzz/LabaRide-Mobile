@@ -20,7 +20,6 @@ export function AssignedRiderCard({ assignment }: { assignment: AssignedRider })
       {uri && failedUrl !== uri ? <Image accessibilityLabel={`${name}'s profile photo`} source={{ uri }} onError={() => setFailedUrl(uri)} style={{ width: 52, height: 52, borderRadius: 26 }} /> : <View testID="rider-avatar-fallback" style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: palette.soft, alignItems: "center", justifyContent: "center" }}><Txt style={{ fontSize: 18, fontWeight: "700", color: palette.primary }}>{initials}</Txt></View>}
       <View style={{ flex: 1, minWidth: 120, gap: 3 }}>
         <Txt style={{ fontSize: 16, fontWeight: "700" }}>{name}</Txt>
-        <Txt style={{ color: palette.muted, fontSize: 12 }}>Rider ID {rider?.riderReference || `#${id}`}</Txt>
         {!!rider?.phone && <Txt selectable style={{ color: palette.muted, fontSize: 13 }}>{rider.phone}</Txt>}
       </View>
       {!!rider?.phone && <CallContactButton name={name} phone={rider.phone} />}

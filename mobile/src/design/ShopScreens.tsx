@@ -239,7 +239,6 @@ function TransactionRows({
   const columns = dashboard
     ? ["Customer Name", "Date", "Service", "Delivery Type", "Status", "Total"]
     : [
-      "Customer ID",
       "Recipient Name",
       "Date",
       "Service",
@@ -309,7 +308,6 @@ function TransactionRows({
                 money(order.totalAmount),
               ]
               : [
-                String(order.userId),
                 order.userName,
                 new Date(order.createdAt).toLocaleDateString(),
                 order.serviceName,
@@ -319,7 +317,7 @@ function TransactionRows({
                 money(order.totalAmount),
               ]
             ).map((value, i) =>
-              (dashboard ? i === 4 : i === 5) ? (
+              i === 4 ? (
                 <View key={i} style={[columnSize, { alignItems: "flex-start" }]}>
                   <StatusBadge status={order.status} />
                 </View>
@@ -355,7 +353,7 @@ export function ShopHomeDesign() {
   return <Screen title={owned.data ? undefined : "Dashboard"} back={false} right={actions} maxWidth={width}>
     <View style={styles.stack}>
       <QueryState loading={owned.isLoading || orders.isLoading} error={owned.error || orders.error} retry={() => { owned.refetch(); orders.refetch(); }} />
-      {owned.data && <DashboardAnalytics shopId={owned.data.id} shopName={owned.data.shopName} shopReference={owned.data.shopReference} actions={actions} />}
+      {owned.data && <DashboardAnalytics shopId={owned.data.id} shopName={owned.data.shopName} actions={actions} />}
       {!owned.isLoading && !orders.isLoading && !owned.error && !orders.error && owned.data && <>
         <RecentOrdersTable orders={list} onOrder={id => go("shop-transaction", { id: String(id) })} onViewAll={() => router.push("/shop/transactions")}
           nativeFallback={<Card><Section title="Recent orders" action="View all" onPress={() => router.push("/shop/transactions")} /><TransactionsTable dashboard orders={list.slice(0, 4).map(order => ({ ...order, status: shopOrderStatus(order) }))} /></Card>} />
@@ -744,7 +742,7 @@ export function ShopDetailsFormDesign() {
     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 14 }}>
       <View testID="shop-settings-business-column" style={{ flex: 1, minWidth: 0, gap: 14 }}>
         <SettingsSection title="Business information" description="The details customers use to identify and contact your shop.">
-          <View style={{ flexDirection: 'row', gap: 16 }}><View style={{ flex: 2 }}><Field compact label="Shop Name *" value={values.shopName || ''} onChangeText={shopName => setValues(current => ({ ...current, shopName }))} /></View><View style={{ flex: 1 }}><Field compact label="Shop ID" value={String(owned.data?.id || '')} editable={false} /></View></View>
+          <Field compact label="Shop Name *" value={values.shopName || ''} onChangeText={shopName => setValues(current => ({ ...current, shopName }))} />
           <Field compact label="Contact Number *" keyboardType="phone-pad" value={values.contactNumber || ''} onChangeText={contactNumber => setValues(current => ({ ...current, contactNumber }))} />
         </SettingsSection>
         <SettingsSection title="Business hours" description="Operating times use Philippine time (PHT).">
@@ -771,7 +769,6 @@ export function ShopDetailsFormDesign() {
       {owned.data && <ShopPhotoEditor shop={owned.data} />}
       <Txt style={styles.muted}>Hours, contact details, and service areas update immediately. Changing the shop name or location requires admin approval and pauses your listing and shop mode until reviewed.</Txt>
       <Card>
-        <Field label="Shop ID" value={String(owned.data?.id || "")} editable={false} />
         {[["shopName", "Shop Name *"], ["contactNumber", "Contact Number *"]].map(([key, label]) =>
           <Field key={key} label={label} keyboardType={key === "contactNumber" ? "phone-pad" : "default"} value={values[key] || ""} onChangeText={value => setValues(current => ({ ...current, [key]: value }))} />)}
         <Section title="Business Hours" />

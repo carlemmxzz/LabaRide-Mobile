@@ -136,7 +136,9 @@ export default function DesignFlow() {
       />
     );
   if (screen === "edit-profile")
-    return <Redirect href={{ pathname: "/(user)/profile", params: { edit: "true" } }} />;
+    return user?.isRider
+      ? <Redirect href="/rider/edit-profile" />
+      : <Redirect href={{ pathname: "/(user)/profile", params: { edit: "true" } }} />;
   if (screen === "account-information") return <EditProfileDesign account />;
   if (screen === "change-password" || screen === "security")
     return <ChangePasswordDesign security={screen === "security"} />;

@@ -55,6 +55,7 @@ export default function RiderTabs() {
       tabBarIcon: ({ color }) => <Bike color={color} size={24} /> }} />
     <Tabs.Screen name="history" options={{ title: 'History', tabBarIcon: ({ color }) => <History color={color} size={24} /> }} />
     <Tabs.Screen name="notifications" options={{ title: 'Updates', href: null }} />
+    <Tabs.Screen name="edit-profile" options={{ title: 'Edit profile', href: null }} />
     <Tabs.Screen name="profile" options={{ title: 'Profile', href: desktop ? undefined : null, tabBarIcon: ({ color }) => <UserRound color={color} size={24} /> }} />
   </Tabs></RiderLocationSharingProvider>;
 }

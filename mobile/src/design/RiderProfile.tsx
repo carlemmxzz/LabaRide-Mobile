@@ -1,12 +1,12 @@
-import { useState } from 'react';
-import { Pressable, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { Bike, FileCheck2, ShieldCheck } from 'lucide-react-native';
-import { address, go, useProfile } from './data';
+import { address, useProfile } from './data';
 import { useAuthStore } from '../store/authStore';
 import { Button, Card, Screen, Txt, styles, usePalette } from './ui';
 import { RiderHeader } from './RiderHeader';
-import { PrivateRiderDocument, RiderApplicantPhoto, riderDocumentLabels, useRiderApplication } from './RiderRequirementsScreens';
+import { PrivateRiderDocument, riderDocumentLabels, useRiderApplication } from './RiderRequirementsScreens';
+import { ProfilePhotoControl } from './ProfilePhotoControl';
 import { QueryState } from './UserScreens';
 import { ProfileFact } from './CustomerProfileFrame';
 import { useLogout } from './useLogout';
@@ -34,7 +34,6 @@ export function RiderProfileDesign() {
   const palette = usePalette();
   const { width } = useWindowDimensions();
   const wide = width >= 1100;
-  const [tab, setTab] = useState('overview');
   const data = profile.data;
   const app = application.data;
   const docs = app?.documents || [];
@@ -60,35 +59,32 @@ export function RiderProfileDesign() {
   </View>;
   return <Screen header={<RiderHeader title="Your rider profile" subtitle="Your details and documents." />} back={false}>
     <View testID="rider-profile-page" style={{ gap: 20 }}>
-      <View accessibilityRole="tablist" accessibilityLabel="Rider profile sections" style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: palette.line }}>
-        {[['overview', 'Overview'], ['personal', 'Personal information'], ['documents', 'Submitted documents']].map(([id, title]) => <Pressable key={id} accessibilityRole="tab" accessibilityLabel={`Rider profile: ${title}`} accessibilityState={{ selected: tab === id }} onPress={() => setTab(id)} style={({ pressed }) => ({ flex: 1, minWidth: 0, minHeight: 52, paddingHorizontal: 6, justifyContent: 'center', alignItems: 'center', borderBottomWidth: 3, borderBottomColor: tab === id ? palette.primary : 'transparent', backgroundColor: pressed ? palette.soft : 'transparent' })}><Txt style={{ fontSize: width < 480 ? 11 : 14, fontWeight: tab === id ? '600' : '500', textAlign: 'center', color: tab === id ? palette.primary : palette.muted }}>{title}</Txt></Pressable>)}
-      </View>
       <QueryState loading={profile.isLoading} error={profile.error} retry={() => profile.refetch()} />
       <Card style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 18, padding: wide ? 24 : 18 }}>
-        {user && <RiderApplicantPhoto userId={user.id} />}
-        <View style={{ flex: 1, minWidth: 150, gap: 5 }}><Txt style={{ fontSize: 22, fontWeight: '700' }}>{name}</Txt><Txt selectable style={styles.muted}>{data?.email || user?.email}</Txt><Txt style={{ fontSize: 12, color: palette.muted }}>Rider account · {data?.riderReference || `#${user?.id}`}</Txt>{!!status && <Status value={status} />}</View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <Button title="Edit profile" compact outline onPress={() => go('edit-profile')} />
-          <Button title={tab === 'documents' ? 'Refresh documents' : 'View submitted documents'} compact outline onPress={() => { if (tab === 'documents') void application.refetch(); else setTab('documents'); }} />
-        </View>
+        {user && <ProfilePhotoControl userId={user.id} photoUrl={data?.photoUrl} size={wide ? 88 : 72} />}
+        <View style={{ flex: 1, minWidth: 150, gap: 5 }}><Txt style={{ fontSize: 22, fontWeight: '700' }}>{name}</Txt><Txt selectable style={styles.muted}>{data?.email || user?.email}</Txt>{!!status && <Status value={status} />}</View>
+        <Button title="Edit profile" compact outline onPress={() => router.push('/rider/edit-profile')} />
       </Card>
-      {tab !== 'documents' && <View style={{ flexDirection: wide ? 'row' : 'column', alignItems: 'stretch', gap: 18 }}>
+      <View style={{ flexDirection: wide ? 'row' : 'column', alignItems: 'stretch', gap: 18 }}>
         <View style={{ flex: wide ? 1.8 : undefined, minWidth: 0, gap: 18 }}>
           <Card style={{ gap: 18 }}><View style={{ gap: 4 }}><Txt style={styles.heading}>Personal details</Txt><Txt style={styles.muted}>The information linked to your rider account.</Txt></View>{personal}</Card>
           <Card style={{ gap: 18 }}><View style={styles.row}><Bike size={20} color={palette.primary} /><Txt style={styles.heading}>License & motorcycle</Txt></View><QueryState loading={application.isLoading} error={application.error} retry={() => application.refetch()} />{vehicle}</Card>
-          {tab === 'personal' && app && <Card style={{ gap: 12 }}><Txt style={styles.heading}>Application record</Txt><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}><ProfileFact label="Last application review" value={date(app.reviewedAt, true)} />{!!app.reviewReason && <ProfileFact label="Review feedback" value={app.reviewReason} wide />}</View><Txt style={styles.muted}>License, motorcycle and verification records reflect your submitted application. Contact an administrator if these details need correction.</Txt></Card>}
+          {app && <Card style={{ gap: 12 }}><Txt style={styles.heading}>Application record</Txt><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}><ProfileFact label="Last application review" value={date(app.reviewedAt, true)} />{!!app.reviewReason && <ProfileFact label="Review feedback" value={app.reviewReason} wide />}</View><Txt style={styles.muted}>License, motorcycle and verification records reflect your submitted application. Contact an administrator if these details need correction.</Txt></Card>}
         </View>
         <View style={{ flex: wide ? 1 : undefined, minWidth: 0, gap: 18 }}>
           <Card style={{ gap: 14 }}><View style={styles.row}><ShieldCheck size={20} color={palette.primary} /><Txt style={styles.heading}>Rider status</Txt></View>{!!status && <Status value={status} />}{app && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}><ProfileFact label="Rider access" value={app.active ? 'Active' : 'Inactive'} /><ProfileFact label="Availability" value={app.online ? 'Online' : 'Offline'} /></View>}{!!app?.reviewReason && <Txt style={{ color: palette.warning }}>{app.reviewReason}</Txt>}</Card>
-          <Card style={{ gap: 14 }}><View style={styles.row}><FileCheck2 size={20} color={palette.primary} /><Txt style={styles.heading}>Submitted documents</Txt></View><Txt>{docs.length} uploaded · {verified} verified</Txt><Txt style={styles.muted}>{pending} pending review · {rejected} need correction</Txt><Button title="Open document records" outline onPress={() => setTab('documents')} /></Card>
           <Card style={{ gap: 12 }}><Txt style={styles.heading}>Your deliveries</Txt><Button title="My deliveries" outline onPress={() => router.push('/rider/jobs')} /><Button title="Job history" outline onPress={() => router.push('/rider/history')} /></Card>
           <Card style={{ gap: 10 }}><Txt style={styles.heading}>Session</Txt><Txt style={styles.muted}>Sign out of your rider account.</Txt><Button title="Sign Out" compact outline color={palette.danger} onPress={logout} /></Card>
         </View>
-      </View>}
-      {tab === 'documents' && <View style={{ gap: 16 }}>
-        <View style={{ gap: 5 }}><Txt style={styles.heading}>Submitted documents</Txt><Txt style={styles.muted}>Open each document to view your submitted image, verification status and review feedback.</Txt></View>
+      </View>
+      <View style={{ gap: 16 }}>
+        <View style={[styles.between, { gap: 12, flexWrap: 'wrap' }]}>
+          <View style={styles.row}><FileCheck2 size={20} color={palette.primary} /><Txt style={styles.heading}>Submitted documents</Txt></View>
+          <Button title="Refresh documents" compact outline busy={application.isFetching} onPress={() => application.refetch()} />
+        </View>
         <QueryState loading={application.isLoading} error={application.error} retry={() => application.refetch()} />
         {app && <>
+          <Txt style={styles.muted}>{docs.length} uploaded · {verified} verified · {pending} pending review · {rejected} need correction</Txt>
           {!docs.length && <Card><Txt style={styles.muted}>No submitted documents are recorded for this account yet.</Txt></Card>}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
             {types.map(type => { const doc = docs.find(item => item.type === type); return <Card key={`${user?.id}:${type}:${doc?.updatedAt || 'missing'}`} testID={`rider-profile-document-${type}`} style={{ width: wide ? '48.8%' : '100%', gap: 12 }}>
@@ -98,7 +94,7 @@ export function RiderProfileDesign() {
           </View>
           <Txt style={styles.muted}>Document images are private and visible only to you and authorized administrators. Contact an administrator for corrections to approved records.</Txt>
         </>}
-      </View>}
+      </View>
     </View>
   </Screen>;
 }

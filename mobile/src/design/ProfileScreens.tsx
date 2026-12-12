@@ -34,6 +34,7 @@ import {
 } from "./data";
 import { CodeInput } from "./AuthScreens";
 import { QueryState } from "./UserScreens";
+import { RiderHeader } from "./RiderHeader";
 import LaundryMap from "./LaundryMap";
 import { AddressFields, FormError } from "./AddressFields";
 import { coordinates } from "./discovery";
@@ -41,7 +42,7 @@ import { addressValues, addressError, addressPayload } from "./address";
 import { saveDefaultAddress, sameSavedAddress } from "./default-address";
 import { message, notify } from "./data";
 import PickerField from "./PickerField";
-import { profileGenders, validBirthdate } from "./form-values";
+import { validBirthdate } from "./form-values";
 import { useLaundryDraft } from "./store";
 import { ProfilePhotoControl } from "./ProfilePhotoControl";
 import { useLogout } from "./useLogout";
@@ -63,7 +64,7 @@ export function UserProfileDesign() {
     <QueryState loading={profile.isLoading} error={profile.error} retry={() => profile.refetch()} />
     <Card style={{ padding: 22, flexDirection: 'row', alignItems: 'center', gap: 20 }}>
       <ProfilePhotoControl userId={user.id} photoUrl={data?.photoUrl} size={88} />
-      <View style={{ flex: 1, minWidth: 0, gap: 4 }}><Txt style={{ fontSize: 22, lineHeight: 30, fontWeight: '700' }}>{data?.name}</Txt><Txt selectable style={{ fontSize: 13, color: palette.muted }}>{data?.email}</Txt><Txt style={{ fontSize: 11, color: palette.muted }}>Customer account · {profile.data?.customerReference || `#${user.id}`}</Txt></View>
+      <View style={{ flex: 1, minWidth: 0, gap: 4 }}><Txt style={{ fontSize: 22, lineHeight: 30, fontWeight: '700' }}>{data?.name}</Txt><Txt selectable style={{ fontSize: 13, color: palette.muted }}>{data?.email}</Txt></View>
       <Button title="Edit profile" compact outline icon={<Pencil size={15} color={palette.primary} />} onPress={() => go('edit-profile')} />
     </Card>
     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 18 }}>
@@ -168,21 +169,21 @@ function ProfileAction({ title, asset, onPress }: { title: string; asset: "locat
     <ChevronRight size={18} color={palette.muted} />
   </Pressable>;
 }
-function GenderDropdown({ value, onChange, disabled }: { value?: string; onChange: (value: string) => void; disabled: boolean }) {
+function SexAssignedAtBirthDropdown({ value, onChange, disabled }: { value?: string; onChange: (value: string) => void; disabled: boolean }) {
   const palette = usePalette();
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
   return <View style={{ gap: 4 }}>
-    <Txt style={{ fontSize: 12, fontWeight: '500', lineHeight: 18 }}>Gender</Txt>
-    <Pressable accessibilityRole="button" accessibilityLabel="Gender" accessibilityValue={{ text: value || 'Select gender' }}
+    <Txt style={{ fontSize: 12, fontWeight: '500', lineHeight: 18 }}>Sex assigned at birth</Txt>
+    <Pressable accessibilityRole="button" accessibilityLabel="Sex assigned at birth" accessibilityValue={{ text: value || 'Select sex assigned at birth' }}
       accessibilityState={{ expanded: open, disabled }} disabled={disabled} onPress={() => setOpen(current => !current)}
       onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
       style={{ minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: open || focused ? palette.accent : palette.line, backgroundColor: open || focused ? palette.input : palette.surface }}>
-      <Txt style={{ color: value ? palette.ink : palette.muted }}>{value || 'Select gender'}</Txt>
+      <Txt style={{ color: value ? palette.ink : palette.muted }}>{value || 'Select sex assigned at birth'}</Txt>
       <ChevronDown size={16} color={palette.primary} />
     </Pressable>
-    {open && <View accessibilityRole="radiogroup" accessibilityLabel="Gender options" style={{ paddingHorizontal: 10, borderWidth: 1, borderColor: palette.line, borderRadius: 12, backgroundColor: palette.input }}>
-      {profileGenders.map(option => <Choice key={option} label={option} selected={option === value}
+    {open && <View accessibilityRole="radiogroup" accessibilityLabel="Sex assigned at birth options" style={{ paddingHorizontal: 10, borderWidth: 1, borderColor: palette.line, borderRadius: 12, backgroundColor: palette.input }}>
+      {['Male', 'Female'].map(option => <Choice key={option} label={option} selected={option === value}
         onPress={() => { if (!disabled) { onChange(option); setOpen(false); } }} />)}
     </View>}
   </View>;
@@ -196,12 +197,14 @@ export function EditProfileDesign({ account = false }: { account?: boolean }) {
   const { go } = useFlowNavigation();
   const profile = useProfile();
   const auth = useAuthStore();
+  const rider = !!auth.user?.isRider && !account;
   const savedPoint = coordinates(profile.data);
   const cache = useQueryClient();
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [savedValues, setSavedValues] = useState<Record<string, string> | null>(null);
   const initializedProfile = useRef<number | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
   useEffect(() => {
     if (profile.data && ((account && !desktop) || initializedProfile.current !== profile.data.id)) {
       initializedProfile.current = profile.data.id;
@@ -222,7 +225,7 @@ export function EditProfileDesign({ account = false }: { account?: boolean }) {
     }
   }, [profile.data, account, desktop]);
   async function save() {
-    if (!auth.user || busy) return;
+    if (!auth.user || busy || photoBusy) return;
     const name = values.name?.trim() || "";
     if (name.length < 2 || name.length > 100)
       return notify("Profile", "Please enter your full name.");
@@ -262,30 +265,46 @@ export function EditProfileDesign({ account = false }: { account?: boolean }) {
         setValues(saved);
         setSavedValues(saved);
       } else router.back();
+      if (!account) router.replace(rider ? '/rider/profile' : '/(user)/profile');
     } catch (error) {
       fail(error);
     } finally {
       setBusy(false);
     }
   }
-  if (!account) return <CustomerProfileFrame title="Profile" description="Manage your personal details, delivery address, and account access."
-    onBack={() => router.replace('/(user)/profile')} backDisabled={busy}
-    saveBar={(hasSettingsChanges(savedValues, values) || busy) && <SettingsChangeBar testID="customer-profile-save-bar" onSave={save}
-      onDiscard={() => { if (savedValues) setValues(savedValues); }} busy={busy} />}>
-    <View style={{ gap: 16 }}>
-      <QueryState loading={profile.isLoading} error={profile.error} retry={() => profile.refetch()} />
-      <SettingsFieldContext.Provider value>
+  const personalDetails = !account && <SettingsFieldContext.Provider value>
         <View testID="profile-settings-form">
-          <SettingsSection title="Profile details" description="Changes apply to your customer account.">
-            {auth.user && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18, borderBottomWidth: 1, borderBottomColor: palette.line, paddingBottom: 16 }}><ProfilePhotoControl userId={auth.user.id} photoUrl={profile.data?.photoUrl} size={80} /><View style={{ flex: 1, gap: 4 }}><Txt style={{ fontSize: 14, fontWeight: '600' }}>Profile photo</Txt><Txt style={{ fontSize: 12, color: palette.muted }}>Use the photo menu to change or remove your picture.</Txt></View></View>}
+          <SettingsSection title="Profile details" description={`Changes apply to your ${rider ? 'rider' : 'customer'} account.`}>
+            {auth.user && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18, borderBottomWidth: 1, borderBottomColor: palette.line, paddingBottom: 16 }}><ProfilePhotoControl userId={auth.user.id} photoUrl={profile.data?.photoUrl} size={80} disabled={busy} onBusyChange={setPhotoBusy} onChange={photoUrl => setValues(current => ({ ...current, photoUrl: photoUrl || '' }))} /><View style={{ flex: 1, gap: 4 }}><Txt style={{ fontSize: 14, fontWeight: '600' }}>Profile photo</Txt><Txt style={{ fontSize: 12, color: palette.muted }}>Use the photo menu to change or remove your picture.</Txt></View></View>}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
               {[{ key: 'name', label: 'Name' }, { key: 'phone', label: 'Contact Number' }, { key: 'email', label: 'Email Address' }].map(field => <View key={field.key} style={{ flexBasis: width >= 620 ? '46%' : '100%', flexGrow: 1, minWidth: 0 }}><Field compact label={field.label} value={values[field.key] || ''} maxLength={field.key === 'name' ? 100 : undefined} editable={field.key !== 'email' && !busy} keyboardType={field.key === 'phone' ? 'phone-pad' : field.key === 'email' ? 'email-address' : 'default'} onChangeText={value => setValues(current => ({ ...current, [field.key]: value }))} />{field.key === 'email' && <Txt style={{ fontSize: 11, color: palette.muted, marginTop: 4 }}>Your sign-in email is read-only.</Txt>}</View>)}
               <View style={{ flexBasis: width >= 620 ? '46%' : '100%', flexGrow: 1, minWidth: 0 }}><PickerField label="Birthdate" mode="date" value={values.birthdate || ''} maximumDate={new Date()} disabled={busy} onChange={birthdate => setValues(current => ({ ...current, birthdate }))} /></View>
-              <View style={{ flexBasis: '100%', minWidth: 0 }}><GenderDropdown value={values.gender} disabled={busy} onChange={gender => setValues(current => ({ ...current, gender }))} /></View>
+              <View style={{ flexBasis: '100%', minWidth: 0 }}><SexAssignedAtBirthDropdown value={values.gender} disabled={busy} onChange={gender => setValues(current => ({ ...current, gender }))} /></View>
             </View>
           </SettingsSection>
         </View>
-      </SettingsFieldContext.Provider>
+      </SettingsFieldContext.Provider>;
+  if (rider) return <Screen back={false}
+    header={<RiderHeader title="Edit profile" subtitle="Update your personal details." />}
+    footer={<View testID="rider-profile-actions" style={{ flexDirection: 'row', gap: 12 }}>
+      <Button title="Cancel" compact outline style={{ flex: 1 }} disabled={busy || photoBusy} onPress={() => {
+        if (savedValues) setValues(savedValues);
+        router.navigate('/rider/profile');
+      }} />
+      <Button title="Save Changes" compact style={{ flex: 1 }} busy={busy || photoBusy} disabled={!hasSettingsChanges(savedValues, values)} onPress={save} />
+    </View>}>
+    <View testID="rider-edit-profile-page" style={{ gap: 16 }}>
+      <QueryState loading={profile.isLoading} error={profile.error} retry={() => profile.refetch()} />
+      {personalDetails}
+    </View>
+  </Screen>;
+  if (!account) return <CustomerProfileFrame title="Profile" description="Manage your personal details, delivery address, and account access."
+    onBack={() => router.replace('/(user)/profile')} backDisabled={busy || photoBusy}
+    saveBar={(hasSettingsChanges(savedValues, values) || busy || photoBusy) && <SettingsChangeBar testID="customer-profile-save-bar" onSave={save}
+      onDiscard={() => { if (savedValues) setValues(savedValues); }} busy={busy || photoBusy} />}>
+    <View style={{ gap: 16 }}>
+      <QueryState loading={profile.isLoading} error={profile.error} retry={() => profile.refetch()} />
+      {personalDetails}
       <SettingsSection title="Primary address" description="Your default location for pickup and delivery.">
         <View testID="primary-address-map" style={{ height: wideSettings ? 320 : 230, borderRadius: 14, overflow: 'hidden', backgroundColor: palette.surface }}>
           <LaundryMap latitude={savedPoint?.latitude} longitude={savedPoint?.longitude} showPin={!!savedPoint} showExpand={false} />
@@ -318,7 +337,6 @@ export function EditProfileDesign({ account = false }: { account?: boolean }) {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: palette.line }}>
         <View style={{ width: 48, height: 48, borderRadius: 15, backgroundColor: palette.soft, alignItems: 'center', justifyContent: 'center' }}><Txt style={{ fontSize: 18, fontWeight: '700', color: palette.primary }}>{(values.name || auth.user?.name || 'A').trim().split(/\s+/).map(part => part[0]).slice(0, 2).join('').toUpperCase()}</Txt></View>
         <View style={{ flex: 1, minWidth: 0 }}><Txt style={{ fontSize: 15, fontWeight: '600' }}>{values.name || auth.user?.name}</Txt><Txt style={{ fontSize: 12, color: palette.muted }}>{values.email || auth.user?.email}</Txt></View>
-        <Txt style={{ fontSize: 12, color: palette.muted }}>{profile.data?.adminReference || profile.data?.customerReference || `Account #${auth.user?.id}`}</Txt>
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>{[{ key: 'name', label: 'Name' }, { key: 'phone', label: 'Contact Number' }, { key: 'email', label: 'Email Address' }].map(field => <View key={field.key} style={{ flexBasis: '45%', flexGrow: 1, minWidth: 0 }}><Field compact label={field.label} keyboardType={field.key === 'phone' ? 'phone-pad' : field.key === 'email' ? 'email-address' : 'default'} value={values[field.key] || ''} maxLength={field.key === 'name' ? 100 : undefined} editable={field.key !== 'email' && !busy} onChangeText={value => setValues(current => ({ ...current, [field.key]: value }))} />{field.key === 'email' && <Txt style={{ fontSize: 11, color: palette.muted, marginTop: 6 }}>Your sign-in email is read-only.</Txt>}</View>)}</View>
     </SettingsSection>
@@ -331,7 +349,6 @@ export function EditProfileDesign({ account = false }: { account?: boolean }) {
       <QueryState loading={profile.isLoading} error={profile.error} retry={() => profile.refetch()} />
       <Card>
         <Section title="Account Details" />
-        <Field label="ID" value={String(auth.user?.id || "")} editable={false} />
         <Field label="Name" value={values.name || ""} maxLength={100} onChangeText={name => setValues(current => ({ ...current, name }))} editable={!busy} />
         <Field label="Contact Number" value={values.phone || ""} keyboardType="phone-pad" onChangeText={phone => setValues(current => ({ ...current, phone }))} editable={!busy} />
         <Field label="Email Address" value={values.email || ""} editable={false} />

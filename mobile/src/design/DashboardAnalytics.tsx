@@ -233,7 +233,7 @@ function PopularServices({ services, wide, reduced }: { services: ShopAnalytics[
   </Card>;
 }
 
-export function DashboardAnalytics({ shopId, shopName, shopReference, actions }: { shopId: number; shopName: string; shopReference?: string; actions: ReactNode }) {
+export function DashboardAnalytics({ shopId, shopName, actions }: { shopId: number; shopName: string; actions: ReactNode }) {
   const palette = usePalette();
   const reduced = useReducedMotion();
   const [visit, setVisit] = useState(0);
@@ -263,7 +263,7 @@ export function DashboardAnalytics({ shopId, shopName, shopReference, actions }:
   return <View style={{ gap: 20 }} onLayout={event => setContentWidth(event.nativeEvent.layout.width)}>
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
       <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 180, gap: 5 }}>
-        <Txt style={{ color: palette.muted, fontSize: 11, fontWeight: "700", letterSpacing: 0.5, textTransform: "uppercase" }}>{shopName}{shopReference ? ` · ${shopReference}` : ""}</Txt>
+        <Txt style={{ color: palette.muted, fontSize: 11, fontWeight: "700", letterSpacing: 0.5, textTransform: "uppercase" }}>{shopName}</Txt>
         <Txt accessibilityRole="header" style={{ color: palette.ink, fontSize: 30, fontWeight: "700", letterSpacing: -0.8 }}>Dashboard</Txt>
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, maxWidth: "100%" }}>

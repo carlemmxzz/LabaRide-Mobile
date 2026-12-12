@@ -93,7 +93,7 @@ export function OriginalOrderDetails({ order, partner = false, primaryAction, bo
       {!!estimateEditor && <View style={{ display: currentView ? "flex" : "none" }}><OrderBentoGrid><OrderBentoCard title="Ready time estimate" subtitle={order.estimatedReadyAt ? timestamp(order.estimatedReadyAt) : 'No ready time shared yet'} kind="history" expandable actionLabel="Edit ready time">{estimateEditor}</OrderBentoCard></OrderBentoGrid></View>}
       <OrderBentoGrid>
       <OrderBentoCard title="Order information" subtitle={partner ? "Customer Details" : "Your pickup & delivery"} kind="location" expandable actionLabel="View details">
-        <OrderFact label={partner ? `Customer · #${order.userId}` : 'Customer'}>{order.userName}</OrderFact>
+        <OrderFact label="Customer">{order.userName}</OrderFact>
         {partner && !!order.userPhone && <OrderFact label="Contact">{order.userPhone}</OrderFact>}
         <OrderFact label="Pickup & delivery address">{address(order)}</OrderFact><DeliveryDetails value={order} />
         {order.collectionMethod === "ShopPickup" && order.collectionAddress && <><OrderFact label="Laundry collection address">{address(order.collectionAddress)}</OrderFact><DeliveryDetails value={order.collectionAddress} /></>}

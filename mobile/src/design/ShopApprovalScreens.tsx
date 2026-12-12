@@ -61,7 +61,7 @@ export function ShopApplicationStatus({ shop, onRefresh, onEdit, onContinue, onO
       <View style={[styles.between, { flexDirection: compact ? "column" : "row", alignItems: "flex-start", gap: 16 }]}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, flex: compact ? undefined : 1, width: compact ? "100%" : undefined, minWidth: 140 }}>
           <View style={{ width: 48, height: 48, borderRadius: 14, backgroundColor: palette.soft, alignItems: "center", justifyContent: "center" }}><Store size={24} color={palette.primary} /></View>
-          <View style={{ flex: 1, minWidth: 0, gap: 3 }}><Txt style={{ fontSize: 18, fontWeight: "700", color: palette.ink }}>{shop.shopName}</Txt><Txt style={{ color: palette.muted, fontSize: 12 }}>{shop.shopReference || `Application #${shop.id}`}</Txt></View>
+          <View style={{ flex: 1, minWidth: 0, gap: 3 }}><Txt style={{ fontSize: 18, fontWeight: "700", color: palette.ink }}>{shop.shopName}</Txt><Txt style={{ color: palette.muted, fontSize: 12 }}>Laundry shop application</Txt></View>
         </View>
         <ApprovalBadge status={status} />
       </View>
@@ -222,7 +222,7 @@ export function AdminShopApplicationsDesign() {
   }
   const list = applications.data || [];
   const visible = list.filter(shop => (filter === "All" || shop.approvalStatus === filter)
-    && `${shop.shopName} ${shop.shopReference || ""} ${shop.user.name} ${shop.user.email} ${address(shop)}`.toLowerCase().includes(search.toLowerCase()));
+    && `${shop.shopName} ${shop.user.name} ${shop.user.email} ${address(shop)}`.toLowerCase().includes(search.toLowerCase()));
   return <Screen title="Shop Applications" brandedHeader back={false} background={palette.surface}>
     <View style={styles.stack}>
       <View style={styles.between}>
@@ -249,7 +249,7 @@ export function AdminShopApplicationsDesign() {
             <View style={{ width: 44, height: 44, flexShrink: 0, borderRadius: 12, backgroundColor: palette.soft, alignItems: "center", justifyContent: "center" }}><Store size={22} color={palette.primary} /></View>
             <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
               <Txt accessibilityRole="header" style={styles.heading}>{shop.shopName}</Txt>
-              <Txt style={{ color: palette.muted, fontSize: 12 }}>Application #{shop.id} · Submitted {new Date(shop.createdAt).toLocaleDateString()}</Txt>
+              <Txt style={{ color: palette.muted, fontSize: 12 }}>Submitted {new Date(shop.createdAt).toLocaleDateString()}</Txt>
             </View>
           </View>
           <ApprovalBadge status={shop.approvalStatus} />
