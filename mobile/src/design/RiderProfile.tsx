@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { Bike, FileCheck2, ShieldCheck } from 'lucide-react-native';
-import { address, useProfile } from './data';
+import { address, go, useProfile } from './data';
 import { useAuthStore } from '../store/authStore';
 import { Button, Card, Screen, Txt, styles, usePalette } from './ui';
 import { RiderHeader } from './RiderHeader';
@@ -67,7 +67,10 @@ export function RiderProfileDesign() {
       <Card style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 18, padding: wide ? 24 : 18 }}>
         {user && <RiderApplicantPhoto userId={user.id} />}
         <View style={{ flex: 1, minWidth: 150, gap: 5 }}><Txt style={{ fontSize: 22, fontWeight: '700' }}>{name}</Txt><Txt selectable style={styles.muted}>{data?.email || user?.email}</Txt><Txt style={{ fontSize: 12, color: palette.muted }}>Rider account · {data?.riderReference || `#${user?.id}`}</Txt>{!!status && <Status value={status} />}</View>
-        <Button title={tab === 'documents' ? 'Refresh documents' : 'View submitted documents'} compact outline onPress={() => { if (tab === 'documents') void application.refetch(); else setTab('documents'); }} />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <Button title="Edit profile" compact outline onPress={() => go('edit-profile')} />
+          <Button title={tab === 'documents' ? 'Refresh documents' : 'View submitted documents'} compact outline onPress={() => { if (tab === 'documents') void application.refetch(); else setTab('documents'); }} />
+        </View>
       </Card>
       {tab !== 'documents' && <View style={{ flexDirection: wide ? 'row' : 'column', alignItems: 'stretch', gap: 18 }}>
         <View style={{ flex: wide ? 1.8 : undefined, minWidth: 0, gap: 18 }}>
