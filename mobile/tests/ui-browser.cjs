@@ -258,7 +258,7 @@ async function clickText(text) {
           return;
         }
         if (trackingTest && request.url.includes('unpkg.com/leaflet')) {
-          const js = `window.L={map:function(id){return{node:document.getElementById(id),setView:function(){return this},fitBounds:function(){},invalidateSize:function(){},removeLayer:function(m){m.node.remove()}}},tileLayer:function(){return{addTo:function(){return this},on:function(){return this}}},divIcon:function(o){return o},marker:function(coords,options){return{coords:coords,node:document.createElement('div'),addTo:function(map){this.node.style.cssText='position:absolute;left:45%;top:45%';this.node.innerHTML=options.icon.html;map.node.appendChild(this.node);return this},setLatLng:function(p){this.coords=p;return this},setIcon:function(icon){this.node.innerHTML=icon.html;return this},bindTooltip:function(text){this.node.setAttribute('aria-label',text.textContent);return this},getLatLng:function(){return{lat:this.coords[0],lng:this.coords[1]}}}}};`;
+          const js = `window.L={map:function(id){return{node:document.getElementById(id),attributionControl:{setPrefix:function(){}},setView:function(){return this},fitBounds:function(){},invalidateSize:function(){},removeLayer:function(m){m.node.remove()}}},tileLayer:function(url){const events={};return{addTo:function(map){map.node.dataset.tiles=new URL(url).pathname;events.tileload?.();return this},on:function(event,callback){events[event]=callback;return this}}},divIcon:function(o){return o},marker:function(coords,options){return{coords:coords,node:document.createElement('div'),addTo:function(map){this.node.style.cssText='position:absolute;left:45%;top:45%';this.node.innerHTML=options.icon.html;map.node.appendChild(this.node);return this},setLatLng:function(p){this.coords=p;return this},setIcon:function(icon){this.node.innerHTML=icon.html;return this},bindTooltip:function(text){this.node.setAttribute('aria-label',text.textContent);return this},getLatLng:function(){return{lat:this.coords[0],lng:this.coords[1]}}}}};`;
           const isJS = request.url.includes('.js');
           await command('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: isJS ? 'application/javascript' : 'text/css' }, { name: 'Access-Control-Allow-Origin', value: '*' }], body: Buffer.from(isJS ? js : '').toString('base64') });
           return;
@@ -424,7 +424,7 @@ async function clickText(text) {
           return;
         }
         if (endpoint === '/api/delivery/orders/42/tracking') {
-          const data = { state: trackingPhase === 'Completed' ? 'finished' : !trackingTest ? 'waiting' : !gpsLocation ? 'paused' : Date.now() - Date.parse(gpsLocation.capturedAt) > 45000 ? 'stale' : 'sharing', rider: trackingTest && trackingPhase !== 'Completed' ? { name: 'Test Tracking Rider', stage: 'Pickup' } : null, location: trackingTest && trackingPhase !== 'Completed' ? gpsLocation : null, customer: { latitude: 13.62, longitude: 123.19 }, shop: { latitude: 13.63, longitude: 123.20 }, destination: 'customer', staleAfterMs: 45000, serverTime: new Date().toISOString() };
+          const data = { state: trackingPhase === 'Completed' ? 'finished' : !trackingTest ? 'waiting' : !gpsLocation ? 'paused' : Date.now() - Date.parse(gpsLocation.capturedAt) > 45000 ? 'stale' : 'sharing', rider: trackingTest && trackingPhase !== 'Completed' ? { name: 'Test Tracking Rider', stage: trackingPhase === 'OutForDelivery' ? 'Delivery' : 'Pickup' } : null, location: trackingTest && trackingPhase !== 'Completed' ? gpsLocation : null, customer: { latitude: 13.62, longitude: 123.19 }, shop: { latitude: 13.63, longitude: 123.20 }, destination: 'customer', staleAfterMs: 45000, serverTime: new Date().toISOString() };
           await command('Fetch.fulfillRequest', { requestId, responseCode: trackingReadFailure ? 503 : 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Access-Control-Allow-Headers', value: 'Content-Type, Authorization' }, { name: 'Access-Control-Allow-Methods', value: 'GET, OPTIONS' }], body: Buffer.from(JSON.stringify(trackingReadFailure ? { success: false, error: { message: 'Test tracking connection lost' } } : { success: true, data })).toString('base64') });
           return;
         }
@@ -517,7 +517,7 @@ async function clickText(text) {
             body:Buffer.from(JSON.stringify(failServiceDelete?{success:false,error:{message:'Unable to delete this service. Try again.'}}:{success:true,data:{id:1}})).toString('base64')});
           return;
         }
-        if (mapFinderTest && photoEndpoint && request.method === 'GET') {
+        if ((mapFinderTest || homeMapTest) && photoEndpoint && request.method === 'GET') {
           await command('Fetch.fulfillRequest',{ requestId, responseCode: 200,
             responseHeaders: [{name:'Content-Type', value:'image/jpeg'}],
             body: fs.readFileSync(path.join(root, 'assets/brand/hero-laundry-shop.jpg')).toString('base64') });
@@ -588,16 +588,57 @@ async function clickText(text) {
   await command('Fetch.enable',{ patterns:[{urlPattern:'*/api/*'}, ...(trackingTest || pullTest || shopBrowseTest || mapFinderTest || desktopSettingsTest || homeMapTest ? [{urlPattern:'*unpkg.com/leaflet*'}] : []), ...(homeMapTest ? [{urlPattern:'https://api.mapbox.com/styles/*'}] : []), ...(pullTest?[{urlPattern:'https://api.mapbox.com/directions/*'}]:[])] });
   if (homeMapTest) {
     user.isShopOwner = false;
+    shops[0].photoUrl = '/api/shops/101/photo?v=1';
     const frame = 'document.querySelector("[data-testid=home-discovery-map] iframe")';
+    const shopMarker = frame + '.contentWindow.markers.find(marker => marker.options.title === ' + JSON.stringify(shops[0].shopName) + ')';
     for (const width of [320, 390, 768, 1440]) {
       await visit('/home', width, 'Find Laundry Near You');
       assert.equal(await evaluate('!!document.querySelector("[data-testid=customer-mobile-brand]")'), width < 1024, 'Small-screen header shows the brand');
       await waitFor(frame + '?.contentWindow?.map && ' + frame + '.contentWindow.data.shops.length===2');
+      assert.equal(await evaluate(`document.querySelector('[aria-label="View Full Map"]').innerText.trim()`), '', 'Full map uses an icon-only button');
+      assert.equal(await evaluate(`document.querySelector('[aria-label="Use current location"]').getBoundingClientRect().height`), 36);
+      assert.equal(await evaluate(frame + '.contentDocument.querySelector(".leaflet-control-zoom-in").getBoundingClientRect().width'), 36);
+      assert.ok(await evaluate(`document.querySelector('[data-testid=home-map-address]').getBoundingClientRect().top >= document.querySelector('[data-testid=home-discovery-map]').getBoundingClientRect().bottom`));
+      if (width === 1440) {
+        const mapWindow = frame + '.contentWindow';
+        const zoom = await evaluate(mapWindow + '.map.getZoom()');
+        const wheel = deltaY => evaluate(`(() => {
+          const content = ${mapWindow};
+          const map = content.document.getElementById('map');
+          const bounds = map.getBoundingClientRect();
+          map.dispatchEvent(new content.WheelEvent('wheel', { deltaY: ${deltaY}, clientX: bounds.left + bounds.width / 2, clientY: bounds.top + bounds.height / 2, bubbles: true, cancelable: true }));
+        })()`);
+        await wheel(-100);
+        await waitFor(`${mapWindow}.map.getZoom() > ${zoom}`);
+        await wheel(100);
+        await waitFor(`${mapWindow}.map.getZoom() === ${zoom}`);
+      }
       const metrics = await evaluate("(()=>{const map=document.querySelector('[data-testid=home-discovery-map]').getBoundingClientRect();return {top:map.top,height:map.height,nearby:document.querySelector('[data-testid=home-nearby-shops]').getBoundingClientRect().top,all:document.querySelector('[data-testid=customer-shop-discovery]').getBoundingClientRect().top};})()");
       assert.ok(metrics.top < (width < 768 ? 550 : 500), 'Map is visible near the top');
       assert.equal(metrics.height, width >= 1024 ? 380 : width >= 700 ? 330 : 280);
       assert.ok(metrics.nearby > metrics.top && metrics.all > metrics.nearby);
       assert.equal(await evaluate(frame + '.contentWindow.userMarker.options.title'), 'Your location');
+      await waitFor(shopMarker + '?.getElement().querySelector("img").naturalWidth > 0');
+      const markerPhoto = await evaluate(`(() => {
+        const pin = ${shopMarker}.getElement().querySelector('.shop-pin');
+        const image = pin.querySelector('img');
+        const border = pin.getBoundingClientRect(), photo = image.getBoundingClientRect();
+        const view = image.ownerDocument.defaultView;
+        const pinStyle = view.getComputedStyle(pin), imageStyle = view.getComputedStyle(image);
+        return {
+          path: new URL(image.src).pathname,
+          clip: pinStyle.overflow,
+          radius: imageStyle.borderRadius,
+          fit: imageStyle.objectFit,
+          width: photo.width,
+          height: photo.height,
+          inset: [photo.left - border.left, photo.top - border.top, border.right - photo.right, border.bottom - photo.bottom],
+        };
+      })()`);
+      assert.deepEqual(markerPhoto, {
+        path: '/api/shops/101/photo', clip: 'hidden', radius: '50%', fit: 'cover',
+        width: 36, height: 36, inset: [4, 4, 4, 4],
+      }, 'Photo fills a round crop inside the marker border');
       await evaluate('void ' + frame + '.contentWindow.markers.find(marker=>marker.options.title===' + JSON.stringify(shops[0].shopName) + ").fire('click')");
       await waitFor('!!document.querySelector("[data-testid=map-shop-preview]")');
       assert.ok((await evaluate('document.querySelector("[data-testid=map-shop-preview]").innerText')).includes('View Shop'));
@@ -636,26 +677,55 @@ async function clickText(text) {
       await visit('/profile',width,'Personal details',`customer-profile-${width}`);
       assert.equal(await evaluate(`Array.from(document.querySelectorAll('[data-testid="customer-profile-desktop"]')).some(e=>e.checkVisibility())`),width>=1100);
       await clickText('Edit profile');
-      await waitFor(`document.body.innerText.includes(${JSON.stringify(width>=1100?'Profile details':'Profile photo updates are unavailable')})`);
+      await waitFor('!!document.querySelector("[data-testid=profile-settings-form]")');
+      assert.equal(await evaluate('location.pathname'), '/profile', 'Profile editing stays in the customer navigator');
+      assert.equal(await evaluate(`!!document.querySelector('[aria-label="Customer profile settings"]')`), false);
+      if (width >= 1100) assert.ok(await evaluate('Array.from(document.querySelectorAll("[role=tab]")).some(tab=>tab.textContent.trim()==="Orders" && tab.checkVisibility())'));
       await pause(300);
       assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'),true,'Edit profile fits viewport');
       const shot=await command('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(artifacts,`customer-profile-edit-${width}.png`),Buffer.from(shot.data,'base64'));
     }
     async function input(label,value) { await evaluate(`(()=>{const e=Array.from(document.querySelectorAll('input')).find(e=>e.getAttribute('aria-label')===${JSON.stringify(label)}&&e.checkVisibility());Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('input',{bubbles:true}));})()`); }
+    const nameField = 'document.querySelector(\'input[aria-label="Name"]\')';
+    const saveBar = 'document.querySelector("[data-testid=customer-profile-save-bar]")';
+    assert.equal(await evaluate(`!!${saveBar}`), false);
+    assert.equal(await evaluate(`getComputedStyle(${nameField}.parentElement).backgroundColor`), 'rgb(246, 248, 252)');
+    await command('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await evaluate(`void ${nameField}.focus()`);
+    await waitFor(`getComputedStyle(${nameField}.parentElement).borderTopColor === "rgb(36, 87, 173)"`);
+    await input('Name', 'Discarded change');
+    await waitFor(`!!${saveBar}`);
+    assert.ok(await evaluate('document.body.innerText.includes("Primary address") && document.body.innerText.includes("Account access")'));
+    await waitFor('!!document.querySelector("[data-testid=primary-address-map] .leaflet-marker-icon")');
+    assert.ok(await evaluate(`!!${saveBar}`), 'The save bar is available with all settings sections on the page');
+    await clickText('Discard');
+    await waitFor(`!${saveBar}`);
+    await waitFor(`${nameField}?.value === ${JSON.stringify(user.name)}`);
     assert.equal(await evaluate(`Array.from(document.querySelectorAll('input[aria-label="Email Address"]')).find(e=>e.checkVisibility()).readOnly`),true);
-    await input('Name','Updated Customer');await input('Contact Number','09998887777');await input('Gender','Other');await input('Birthdate','1996-06-15');
+    await input('Name','Updated Customer');await input('Contact Number','099a98887777x123');
+    await waitFor('document.querySelector(\'[aria-label="Contact Number"]\').value === "09998887777"');
+    await clickText('Gender');
+    for (const option of ['Male','Female','Non-binary','Prefer not to say']) {
+      await waitFor(`Array.from(document.querySelectorAll('[aria-label="Gender options"] [role="radio"]')).some(radio => radio.textContent.trim() === ${JSON.stringify(option)})`);
+    }
+    await clickText('Non-binary');await input('Birthdate','1996-06-15');
     await evaluate(`Array.from(document.querySelectorAll('[aria-label="Profile photo options"]')).find(e=>e.checkVisibility()).click()`);
     await clickText('Change photo');await waitFor('!!document.querySelector("input[type=file]")');
     const {root:photoRoot}=await command('DOM.getDocument');const {nodeId:photoInput}=await command('DOM.querySelector',{nodeId:photoRoot.nodeId,selector:'input[type=file]'});
     await command('DOM.setFileInputFiles',{nodeId:photoInput,files:[path.join(artifacts,'upload-test.jpg')]});
     await waitFor('document.body.innerText.includes("Photo updated")');
     assert.equal(await evaluate(`Array.from(document.querySelectorAll('input[aria-label="Name"]')).find(e=>e.checkVisibility()).value`),'Updated Customer','Changing the photo preserves unsaved form fields');
-    await clickText('Save Changes');await waitFor('location.pathname==="/profile"&&document.body.innerText.includes("Updated Customer")');
+    await clickText('Save Changes');await waitFor(`!${saveBar} && ${nameField}.value === "Updated Customer"`);
+    await clickText('Back to profile');await waitFor('document.body.innerText.includes("Updated Customer")');
     const profileWrite=settingsWrites.find(write=>write.endpoint==='/api/users/7');
-    assert.deepEqual(profileWrite.body,{name:'Updated Customer',phone:'09998887777',birthdate:'1996-06-15',gender:'Other'});
+    assert.deepEqual(profileWrite.body,{name:'Updated Customer',phone:'09998887777',birthdate:'1996-06-15',gender:'Non-binary'});
     await clickText('Addresses');await waitFor('document.body.innerText.includes("Your Addresses")');
     await visit('/profile',1440,'Personal details');await clickText('Transactions');await waitFor('location.pathname==="/history"');
-    await visit('/edit-profile',1440,'Profile details');await clickText('Edit address');await waitFor('document.body.innerText.includes("Confirm Location")');
+    await visit('/edit-profile',1440,'Profile details');await clickText('Edit address');await waitFor('document.body.innerText.includes("Edit Address & Map Pin")');
+    const addressField = 'document.querySelector(\'[data-testid=address-settings-form] input[aria-label="Address line 1 *"]\')';
+    assert.equal(await evaluate(`getComputedStyle(${addressField}.parentElement).backgroundColor`), 'rgb(246, 248, 252)');
+    await evaluate(`void ${addressField}.focus()`);
+    await waitFor(`getComputedStyle(${addressField}.parentElement).borderTopColor === "rgb(36, 87, 173)"`);
     await visit('/edit-profile',1440,'Profile details');await clickText('Change Password');await waitFor('document.body.innerText.includes("Current Password")');
     await visit('/edit-profile',1440,'Profile details');await clickText('Delete Account');await waitFor('document.body.innerText.includes("Continue")');await clickText('Cancel');
     await visit('/profile',1440,'Personal details');await clickText('Logout');await waitFor('!!document.querySelector("[data-testid=app-dialog]")');await clickText('Cancel');await waitFor('!document.querySelector("[data-testid=app-dialog]")');
@@ -798,7 +868,7 @@ async function clickText(text) {
     await clickText('See the steps');
     await assertHowTheme(themes[1], false);
     const previews = [
-      { tab: 'Customer', device: 'phone', href: '/shops', screens: ['Services & prices', 'Order details', 'Track order'] },
+      { tab: 'Customer', device: 'phone', href: '/home', screens: ['Services & prices', 'Order details', 'Track order'] },
       { tab: 'Laundry shop', device: 'laptop', href: '/login?intent=shop', screens: ['Services & pricing', 'Processing started', 'Return delivery available'] },
       { tab: 'Rider', device: 'phone', href: '/rider-signup', screens: ['Available jobs', 'Pickup route', 'Handover proof'] },
     ];
@@ -874,8 +944,24 @@ async function clickText(text) {
     await visit('/welcome', 390, 'Browse shops');
     await clickText('Browse shops');
     const stackPush = 'document.getAnimations().some(animation => animation.effect?.pseudoElement === "::view-transition-new(root)" && animation.effect.getKeyframes()[0].transform === "translateX(100%)")';
-    await waitFor(`location.pathname === "/shops" && ${stackPush}`);
+    await waitFor(`location.pathname === "/home" && ${stackPush}`);
     await waitFor('!document.documentElement.dataset.walkthroughSlide');
+    await waitFor('!!document.querySelector("[data-testid=guest-mode-snackbar]")');
+    await clickText('Exit guest mode');
+    await waitFor('location.pathname === "/welcome"');
+    const guestCard = '[data-testid=customer-login-required]';
+    const guestCardHeight = () => evaluate(`document.querySelector(${JSON.stringify(guestCard)}).getBoundingClientRect().height`);
+    await visit('/activities', 390, 'Please login to view your orders');
+    const ordersGuestHeight = await guestCardHeight();
+    assert.ok(ordersGuestHeight > 450, 'The guest card fills the available page');
+    await visit('/profile', 390, 'Please login to view your profile');
+    assert.ok(await evaluate('Array.from(document.querySelectorAll("[role=heading],h1,h2")).some(node=>node.textContent==="Profile")'));
+    assert.equal(await guestCardHeight(), ordersGuestHeight, 'Profile and Orders share the guest layout');
+    await clickText('Login');
+    await waitFor('location.pathname === "/login"');
+    await visit('/home', 320, 'Guest mode');
+    await clickText('Sign in');
+    await waitFor('location.pathname === "/login"');
     await visit('/welcome', 1440, 'How it works');
     const verticalOffset = testId => `new DOMMatrix(getComputedStyle(Array.from(document.querySelectorAll('[data-testid="${testId}"]')).find(node => node.getBoundingClientRect().height > 0)).transform).m42`;
     const slidePlaying = offset => `document.getAnimations().some(animation => animation.effect?.pseudoElement === "::view-transition-new(root)" && animation.effect.getKeyframes()[0].transform === "translateY(${offset}%)" && animation.currentTime > 0) && document.getAnimations().some(animation => animation.animationName?.includes("walkthrough-header"))`;
@@ -899,7 +985,7 @@ async function clickText(text) {
     await waitFor(`location.pathname === "/login" && ${stackPush}`);
     await waitFor('document.body.innerText.includes("Welcome back.") && !document.documentElement.dataset.walkthroughSlide');
     for (const [tab, label, location, expected] of [
-      ['Customer', 'Browse shops', '/shops', 'Browse shops'],
+      ['Customer', 'Browse shops', '/home', 'Guest mode'],
       ['Laundry shop', 'Register a laundry shop', '/login?intent=shop', 'Create a shop owner account.'],
       ['Rider', 'Apply as a rider', '/rider-signup', 'Create your rider account'],
     ]) {
@@ -907,7 +993,7 @@ async function clickText(text) {
       await clickText(tab);
       await clickText(label);
       await waitFor(`location.pathname + location.search === ${JSON.stringify(location)}`);
-      if (location !== '/shops') await waitFor(`document.body.innerText.includes(${JSON.stringify(expected)})`);
+      await waitFor(`document.body.innerText.includes(${JSON.stringify(expected)})`);
       assert.deepEqual(errors, []);
     }
     console.log('PASS welcome hero and How it works layout, role navigation, nine previews, reduced motion, and guest links');
@@ -1538,28 +1624,36 @@ async function clickText(text) {
     await clickText('Start sharing location');
     await waitFor('document.body.innerText.includes("Allow location access to share your position")');
     assert.equal(gpsWrites.length, writesBeforeDenial, 'Denied GPS permission does not publish a location');
-    user.isRider = false; user.isShopOwner = false; orders[0].workflowStatus = 'PickupEnRoute';
+    user.isRider = false; user.isShopOwner = false;
+    trackingPhase = 'OutForDelivery';
+    orders[0].workflowStatus = trackingPhase;
+    const mapFrame = 'document.querySelector(\'[data-testid="customer-rider-map"] iframe[title="Rider location map"]\')';
+    const mapWindow = `${mapFrame}?.contentWindow`;
+    const riderPin = `${mapWindow}?.markers?.rider`;
+    gpsLocation = null;
+    await visit('/order/tracking/42', 390, 'Waiting for live location');
+    await waitFor(`!!${mapWindow}?.markers?.customer && !!${mapWindow}?.markers?.shop`);
+    assert.equal(await evaluate(`!!${riderPin}`), false, 'Saved pins are visible while the rider location is pending');
+    assert.ok(await evaluate(`/styles\\/v1\\/mapbox\\/streets-v12\\/tiles/.test(${mapFrame}.contentDocument.getElementById("map").dataset.tiles)`), 'Customer tracking loads Mapbox Streets tiles');
     for (const width of [320, 390, 1440]) {
       gpsLocation = { latitude: 13.62, longitude: 123.19, accuracy: 10, capturedAt: new Date().toISOString(), receivedAt: new Date().toISOString() };
-      await visit('/order/tracking/42', width, 'Rider location updating', `rider-tracking-${width}`);
-      await waitFor(`!!document.querySelector('iframe[title="Rider location map"]')?.contentWindow?.markers?.rider`);
-      assert.equal(await evaluate(`document.querySelector('iframe[title="Rider location map"]').contentWindow.markers.rider.getLatLng().lat`), 13.62);
-      gpsLocation = { ...gpsLocation, latitude: 13.625, capturedAt: new Date().toISOString() };
-      await clickText('Refresh rider location');
-      await waitFor(`document.querySelector('iframe[title="Rider location map"]').contentWindow.markers.rider.getLatLng().lat === 13.625`);
-      assert.ok((await evaluate('document.body.innerText')).includes('GPS accuracy: approximately 10 metres'));
+      await visit('/order/tracking/42', width, 'Rider on the way', `rider-tracking-${width}`);
+      await waitFor(`${riderPin}?.getLatLng().lat === 13.62`);
     }
-    gpsLocation.capturedAt = new Date(Date.now() - 60000).toISOString(); await clickText('Refresh rider location');
+    gpsLocation = { ...gpsLocation, latitude: 13.625, capturedAt: new Date().toISOString() };
+    await waitFor(`${riderPin}?.getLatLng().lat === 13.625`);
+    trackingReadFailure = true;
     await waitFor('document.body.innerText.includes("Last known rider location")');
-    assert.ok((await evaluate('document.body.innerText')).includes('not the rider’s confirmed current location'));
-    trackingReadFailure = true; await clickText('Refresh rider location');
-    await waitFor('document.body.innerText.includes("Could not refresh rider location")');
-    trackingReadFailure = false; gpsLocation = null; await clickText('Retry rider location');
-    await waitFor('document.body.innerText.includes("Waiting for a location update")');
-    await waitFor(`!document.querySelector('iframe[title="Rider location map"]').contentWindow.markers.rider`);
-    trackingPhase = 'Completed'; await clickText('Refresh rider location');
-    await waitFor('document.body.innerText.includes("Trip finished")');
-    console.log('PASS rider GPS consent/start/stop, foreground pause/resume, customer map movement, accuracy, stale/error/paused/completed states and mobile/desktop layout');
+    assert.equal(await evaluate(`${riderPin}?.getLatLng().lat`), 13.625, 'The map retains the last position if polling fails');
+    trackingReadFailure = false;
+    await waitFor('document.body.innerText.includes("Rider on the way")');
+    gpsLocation.capturedAt = new Date(Date.now() - 60000).toISOString();
+    await waitFor('document.body.innerText.includes("Last known rider location")');
+    assert.ok((await evaluate('document.body.innerText')).includes('ETA unavailable'));
+    gpsLocation = null;
+    await waitFor('document.body.innerText.includes("Waiting for live location")');
+    await waitFor(`!!${mapWindow}?.markers?.shop && !${riderPin}`);
+    console.log('PASS rider GPS sharing and customer Mapbox tiles, saved pins, live movement, stale GPS and responsive layouts');
     return;
   }
   if (bookingTest) {
@@ -2490,45 +2584,72 @@ async function clickText(text) {
     await visit('/shop/transactions',390,'Wash & dry timers');
     user.isShopOwner = false;
     orders[1].estimatedReadyAt = new Date(Date.now() + 60 * 60000).toISOString();
-    await visit('/activities',390,'Your laundry is being processed','processing-timers-customer');
-    await waitFor('!!document.querySelector("[data-testid=customer-live-updates]")');
+    const livePanel = 'document.querySelector("[data-testid=live-updates-content]")';
+    const liveButton = 'document.querySelector("[data-testid=live-updates-button]")';
+    const openLiveUpdates = async () => {
+      await waitFor(`!!${liveButton}`);
+      await clickText('Open live updates');
+      await waitFor(`${livePanel} && getComputedStyle(${livePanel}).opacity === "1"`);
+    };
+    await visit('/activities',390,'Active Orders','processing-timers-customer');
+    await waitFor(`!!${liveButton}`);
+    assert.equal(await evaluate(`!!${livePanel}`),false,'Live updates starts closed');
+    assert.equal(await evaluate(`${liveButton}.getBoundingClientRect().width`),56,'Live updates uses a compact floating button');
+    assert.ok(await evaluate(`(() => {
+      const button = ${liveButton};
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    })()`),'Floating button can be tapped');
+    const animateLiveUpdates = () => evaluate(`new Promise(resolve => {
+      ${liveButton}.click();
+      let frames = 0;
+      const sample = () => {
+        const panel = ${livePanel};
+        const opacity = panel ? Number(getComputedStyle(panel).opacity) : 0;
+        if ((opacity > 0 && opacity < 1) || ++frames > 60) resolve(opacity > 0 && opacity < 1);
+        else requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    })`);
+    assert.ok(await animateLiveUpdates(),'Panel animates open');
+    await waitFor(`${livePanel} && getComputedStyle(${livePanel}).opacity === "1"`);
     assert.ok(await evaluate('document.querySelector("[data-testid=customer-live-updates]").innerText.includes("Estimated ready")'));
     assert.equal(await evaluate('!!document.querySelector("[data-testid=processing-timer]")'),false);
-    await clickText('Minimize live updates');
+    assert.ok(await animateLiveUpdates(),'Panel animates closed');
     await waitFor('!document.querySelector("[data-testid=live-updates-content]")');
     assert.ok(await evaluate('!!document.querySelector("[data-testid=live-processing-icon]")'));
     assert.ok(await evaluate('!!document.querySelector("[data-testid=customer-live-updates]")'));
-    await clickText('Expand live updates');
-    await waitFor('!!document.querySelector("[data-testid=live-updates-content]")');
+    await openLiveUpdates();
     await clickText('View live order 43');
     await waitFor('location.pathname.includes("/order/tracking/43")');
-    await visit('/activities',320,'Live laundry updates');
+    await visit('/activities',320,'Active Orders');
+    await openLiveUpdates();
     assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true,'Live updates fits a narrow phone');
-    await visit('/activities',390,'Your laundry is being processed');
+    await visit('/activities',390,'Active Orders');
     await clickText(`View order 43 from ${shops[0].shopName}`);
     await waitFor('document.body.innerText.includes("Step 3 of 5")&&document.body.innerText.includes("Estimated ready")');
     orders[1].workflowStatus = 'Processing';
     orders[1].processingStartedAt = new Date(Date.now() - 60 * 60000).toISOString();
-    await visit('/activities',390,'Your laundry is being processed');
+    await visit('/activities',390,'Active Orders');
+    await openLiveUpdates();
     assert.equal(orders[1].workflowStatus,'Processing');
     assert.equal(workflowWrites.length,0);
     orders[0].workflowStatus='Folding'; orders[0].washingMinutes=null; orders[0].dryingMinutes=null;
     orders[1].workflowStatus='ReadyForCollection';
-    await visit('/activities',390,'Your laundry is being processed');
+    await visit('/activities',390,'Active Orders');
+    await openLiveUpdates();
     assert.ok(!(await evaluate('document.querySelector("[data-testid=customer-live-updates]").innerText')).includes('remaining'));
     assert.equal(await evaluate('document.querySelectorAll("[data-testid^=live-countdown-]").length'),0);
-    await clickText('Minimize live updates');
-    await waitFor('!!document.querySelector("[data-testid=live-processing-icon]")');
     assert.equal(await evaluate('!!document.querySelector("[data-testid=live-progress-ring]")'),false);
     assert.ok(await evaluate('document.querySelector("[data-testid=customer-live-updates]").innerText.includes("Your laundry is being processed")'));
-    await clickText('Expand live updates');
     await clickText('View live order 42');
     await waitFor('location.pathname.includes("/order/tracking/42")');
     orders[0].status='Ready'; orders[0].workflowStatus='ReadyForDelivery'; orders[0].deliveryType='Deliver';
-    await visit('/activities',390,'Awaiting rider pickup');
+    await visit('/activities',390,'Active Orders');
+    await openLiveUpdates();
     assert.ok(await evaluate('document.querySelector("[data-testid=customer-live-updates]").innerText.includes("at the laundry shop")'));
     assert.equal(await evaluate('document.querySelectorAll("[data-testid^=live-countdown-]").length'),0);
-    await clickText('Minimize live updates');
+    await clickText('Close live updates');
     await waitFor('!!document.querySelector("[data-testid=live-return-icon]")');
     assert.equal(await evaluate('!!document.querySelector("[data-testid=live-progress-ring]")'),false);
     user.isShopOwner=true;
@@ -2538,12 +2659,12 @@ async function clickText(text) {
     await visit('/shop/transactions/shop-transaction?id=42',1440,'Rider is on the way to the shop');
     assert.ok(await evaluate('document.querySelector("[data-testid=order-step-content]").innerText.includes("claimed the delivery job")'));
     user.isShopOwner=false;
-    await visit('/activities',390,'Rider is on the way to the shop');
-    await clickText('Minimize live updates');
+    await visit('/activities',390,'Active Orders');
+    await openLiveUpdates();
     assert.ok(await evaluate('document.querySelector("[data-testid=customer-live-updates]").innerText.includes("Rider is on the way to the shop")'));
     orders[0].handoff={kind:'collection',arrived:true,released:false};
-    await visit('/activities',390,'Rider arrived at the shop');
-    await clickText('Minimize live updates');
+    await visit('/profile',390,'Settings');
+    await openLiveUpdates();
     assert.ok(await evaluate('document.querySelector("[data-testid=customer-live-updates]").innerText.includes("Rider arrived at the shop")'));
     user.isShopOwner=true;
     orders[0].assignments=[{id:333,riderId:22,stage:'Delivery',status:'Accepted',rider:{id:22,name:'Alex Santos',phone:'09123456789',photoUrl:null}}];
@@ -2565,7 +2686,9 @@ async function clickText(text) {
     await clickText('Dismiss notification');
     user.isShopOwner=false;
     orders[0].workflowStatus='OutForDelivery';
-    await visit('/activities',390,'Laundry out for delivery');
+    await visit('/activities',390,'Active Orders');
+    await openLiveUpdates();
+    assert.ok(await evaluate(`${livePanel}.innerText.includes("Laundry out for delivery")`));
     orders[0].status='Completed'; orders[0].workflowStatus='Completed';
     orders[1].status='Ready'; orders[1].workflowStatus='ReadyForCollection';
     await visit('/activities',390,'Active Orders');

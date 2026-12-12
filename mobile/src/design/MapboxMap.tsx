@@ -59,6 +59,7 @@ function MapContent({
   focusShop,
   onSelect,
   onPin,
+  showPin = false,
   discovery = false,
   hasOrigin = false,
   onClusterSelect,
@@ -74,6 +75,7 @@ function MapContent({
   focusShop?: MapProps["focusShop"];
   onSelect?: MapProps["onSelect"];
   onPin?: MapProps["onPin"];
+  showPin?: boolean;
   discovery?: boolean;
   hasOrigin?: boolean;
   onClusterSelect?: MapProps["onClusterSelect"];
@@ -159,7 +161,7 @@ function MapContent({
       ); })}
 
       {/* User pin marker if in pin mode */}
-      {(Boolean(onPin) || (discovery && hasOrigin)) && (
+      {(Boolean(onPin) || showPin || (discovery && hasOrigin)) && (
         <Mapbox.MarkerView
           id="pinned-location"
           coordinate={[centerLng, centerLat]}
@@ -173,7 +175,7 @@ function MapContent({
       )}
     </Mapbox.MapView>
     {discovery && <View style={{ position: "absolute", top: 10, left: 10, gap: 4 }}>
-      {[{ label: "Zoom in", change: 1, Icon: Plus }, { label: "Zoom out", change: -1, Icon: Minus }].map(({ label, change, Icon }) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} onPress={() => activeCameraRef.current?.setCamera({ zoomLevel: Math.max(1, Math.min(19, zoom + change)), animationDuration: 0 })} style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: "white", alignItems: "center", justifyContent: "center" }}><Icon size={20} color="#2457AD" /></Pressable>)}
+      {[{ label: "Zoom in", change: 1, Icon: Plus }, { label: "Zoom out", change: -1, Icon: Minus }].map(({ label, change, Icon }) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} onPress={() => activeCameraRef.current?.setCamera({ zoomLevel: Math.max(1, Math.min(19, zoom + change)), animationDuration: 0 })} style={{ width: 36, height: 36, borderRadius: 9, backgroundColor: "white", alignItems: "center", justifyContent: "center" }}><Icon size={18} color="#2457AD" /></Pressable>)}
     </View>}
     {discovery && mapError && <Txt accessibilityRole="alert" style={{ position: "absolute", bottom: 8, left: 8, maxWidth: 230, padding: 8, fontSize: 12, backgroundColor: "white" }}>Map imagery could not load. You can still choose a location or browse shops below.</Txt>}
     </View>
@@ -186,6 +188,7 @@ export default function MapboxMap({
   longitude,
   onSelect,
   onPin,
+  showPin,
   showExpand = true,
   selectedShopId,
   focusShop,
@@ -262,6 +265,7 @@ export default function MapboxMap({
         selectedShopId={selectedShopId}
         focusShop={focusShop}
         onPin={onPin}
+        showPin={showPin && !!origin}
       />
 
       {showExpand && (
@@ -318,6 +322,7 @@ export default function MapboxMap({
                 onSelect?.(shop);
               }}
               onPin={onPin}
+              showPin={showPin && !!origin}
             />
 
             {/* Floating search bar overlaid on map */}

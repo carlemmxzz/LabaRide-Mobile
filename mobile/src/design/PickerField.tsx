@@ -1,14 +1,15 @@
 // Metro resolves PickerField.web.tsx in the browser and this component on native platforms.
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Modal, Platform, Pressable, View } from "react-native";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { CalendarDays, Clock } from "lucide-react-native";
 import type { PickerFieldProps } from "./PickerField.types";
 import { displayTime, localDateString, timeInputValue } from "./form-values";
-import { Button, Card, Txt, usePalette, styles } from "./ui";
+import { Button, Card, SettingsFieldContext, Txt, usePalette, styles } from "./ui";
 
-export default function PickerField({ label, mode, value, onChange, initialValue, maximumDate }: PickerFieldProps) {
+export default function PickerField({ label, mode, value, onChange, initialValue, maximumDate, disabled }: PickerFieldProps) {
   const palette = usePalette();
+  const settings = useContext(SettingsFieldContext) && palette.role === "customer";
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(new Date());
   function selectedDate() {
@@ -37,12 +38,12 @@ export default function PickerField({ label, mode, value, onChange, initialValue
   }
   const Icon = mode === "date" ? CalendarDays : Clock;
   return (
-    <View style={{ gap: 8, marginBottom: 16 }}>
-      <Txt style={{ color: "#545454" }}>{label}</Txt>
+    <View style={{ gap: settings ? 4 : 8, marginBottom: settings ? 0 : 16 }}>
+      <Txt style={{ color: settings ? palette.ink : "#545454", fontSize: settings ? 12 : undefined, lineHeight: settings ? 18 : undefined }}>{label}</Txt>
       <Pressable accessibilityRole="button" accessibilityLabel={label}
-        accessibilityValue={{ text: value || "Not selected" }} onPress={show}
-        style={{ minHeight: 50, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: "#8A94A6",
-          backgroundColor: "white", flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        accessibilityValue={{ text: value || "Not selected" }} accessibilityState={{ disabled }} onPress={show} disabled={disabled}
+        style={{ minHeight: settings ? 46 : 50, paddingHorizontal: settings ? 10 : 14, paddingVertical: settings ? 8 : 14, borderRadius: 12, borderWidth: 1, borderColor: settings ? open ? palette.accent : palette.line : "#8A94A6",
+          backgroundColor: settings && !open ? palette.surface : "white", flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
         <Txt style={{ color: value ? palette.ink : palette.muted }}>{value || (mode === "date" ? "Select date" : "Select time")}</Txt>
         <Icon size={20} color={palette.navy} />
       </Pressable>

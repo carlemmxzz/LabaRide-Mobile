@@ -26,11 +26,14 @@ export function FormError({ error }: { error?: string | null }) {
     <Txt style={{ color: palette.danger }}>{error}</Txt>
   </View>;
 }
-export function AddressFields({ values, setValues, requirePin = false, columns = 1 }: {
+const mapActionStyle = { minHeight: 36, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 9, gap: 6 };
+
+export function AddressFields({ values, setValues, requirePin = false, columns = 1, compact = false }: {
   values: Record<string, string>;
   setValues: Dispatch<SetStateAction<Record<string, string>>>;
   requirePin?: boolean;
   columns?: 1 | 2;
+  compact?: boolean;
 }) {
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
@@ -148,13 +151,13 @@ export function AddressFields({ values, setValues, requirePin = false, columns =
       <View testID="shop-address-pin-map" style={{ height: 255, borderRadius: 12, overflow: 'hidden' }}>
         <LaundryMap onPin={handlePin} pinEditing={{ point, enabled: editingPin, recenterKey }} />
         <View style={{ position: 'absolute', top: 8, right: 8, zIndex: 800 }}>
-          <Button title="Use my location" compact outline busy={locating} onPress={locate}
-            icon={<LocateFixed size={15} color={palette.primary} />} />
+          <Button title="Use my location" compact busy={locating} onPress={locate}
+            style={mapActionStyle} icon={<LocateFixed size={14} color="white" />} />
         </View>
       </View>
       <View style={{ alignSelf: 'flex-start' }}>
-        <Button title={editingPin ? 'Cancel pin edit' : point ? 'Edit pin' : 'Place pin'} outline={!editingPin} compact
-          icon={<MapPin size={15} color={editingPin ? 'white' : palette.primary} />}
+        <Button title={editingPin ? 'Cancel pin edit' : point ? 'Edit pin' : 'Place pin'} outline={editingPin} compact
+          style={mapActionStyle} icon={<MapPin size={14} color={editingPin ? palette.primary : 'white'} />}
           onPress={() => setEditingPin(value => !value)} />
       </View>
       <View testID="shop-address-pin-status" style={{ gap: 4, padding: 10, borderRadius: 10, backgroundColor: values.pinNeedsConfirmation === 'true' ? palette.warningSoft : palette.inputSoft }}>
@@ -174,18 +177,21 @@ export function AddressFields({ values, setValues, requirePin = false, columns =
   </View>;
   return <View>
     <Txt style={[styles.muted, { marginBottom: 12 }]}>Fields marked * are required.</Txt>
-    <View>{[
+    <View style={compact ? { flexDirection: "row", flexWrap: "wrap", gap: 14, marginBottom: 20 } : undefined}>{[
       ["address_line_1", "Address line 1 *", "Street number and street name"],
       ["address_line_2", "Address line 2 (optional)", "Suite, unit, apartment, or room"],
       ["city", "City / Municipality *", "City or municipality"],
       ["state_province", "State / Province / Region *", "State, province, or region"],
       ["postal_code", "ZIP / Postal code *", "ZIP or postal code"],
       ["country", "Country *", "Country"],
-    ].map(([key, label, placeholder]) => <Field key={key} label={label} placeholder={placeholder}
-      value={values[key] || ""} onChangeText={text => changeAddress(key, text)} />)}</View>
+    ].map(([key, label, placeholder]) => <View key={key} style={compact ? { flexBasis: 245, flexGrow: 1, flexShrink: 1, minWidth: 0 } : undefined}>
+      <Field compact={compact} label={label} placeholder={placeholder}
+        value={values[key] || ""} onChangeText={text => changeAddress(key, text)} />
+    </View>)}</View>
     <Section title={requirePin ? 'Map location *' : 'Map location (optional)'} />
     <Txt style={[styles.muted, { marginBottom: 12 }]}>{requirePin ? 'Place the pin at this address so we can check pickup and delivery distances. If you are there now, you can use your current position.' : 'If you are at this address, save your current position to help locate nearby shops. Check that it matches the address above.'}</Txt>
-    <Button title={point ? "Update current position" : "Use current position"} outline busy={locating} onPress={locate} />
+    <Button title={point ? "Update current position" : "Use current position"} compact={compact} outline busy={locating} onPress={locate}
+      style={compact ? { alignSelf: "flex-start" } : undefined} />
     <Txt style={[styles.muted, { marginTop: 8 }]}>Current position uses your device's GPS. For an address somewhere else, tap that location on the map instead.</Txt>
     {point && values.pinNeedsConfirmation === 'true' && <Button title="Confirm existing pin matches this address" outline onPress={() => {
       setValues(current => ({ ...current, pinNeedsConfirmation: 'false' }));
@@ -194,7 +200,7 @@ export function AddressFields({ values, setValues, requirePin = false, columns =
     {!!point && <Txt style={[styles.muted, { marginTop: 10 }]}>Map pin: {point.latitude.toFixed(5)}, {point.longitude.toFixed(5)}. Check that this is the delivery address before saving.</Txt>}
     <FormError error={locationError} />
     <View style={{ height: 240, marginVertical: 16, borderRadius: 12, overflow: "hidden" }}>
-      <LaundryMap latitude={point?.latitude ?? 13.6217} longitude={point?.longitude ?? 123.1948} onPin={handlePin} />
+      <LaundryMap latitude={point?.latitude ?? 13.6217} longitude={point?.longitude ?? 123.1948} onPin={handlePin} showExpand={!compact} />
     </View>
     <Section title="Address type *" />
     <View style={{ flexDirection: "row", flexWrap: "wrap", marginBottom: 16, gap: 12 }}>

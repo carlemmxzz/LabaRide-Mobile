@@ -16,6 +16,7 @@ export interface MapProps {
   onPin?: (coordinate: { latitude: number; longitude: number }) => void;
   pinEditing?: { point: { latitude: number; longitude: number } | null; enabled: boolean; recenterKey: number };
   showExpand?: boolean;
+  showPin?: boolean;
 }
 export default function LaundryMap(_props: MapProps) {
   return (

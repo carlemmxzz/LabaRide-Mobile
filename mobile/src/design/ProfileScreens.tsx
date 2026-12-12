@@ -1,7 +1,7 @@
 import { toast } from "./toast-service";
 import { useEffect, useState, useRef } from "react";
-import { Modal, Platform, Pressable, Switch, View, useWindowDimensions } from "react-native";
-import { ArrowLeft, ChevronRight, LogOut, Pencil } from "lucide-react-native";
+import { Platform, Pressable, Switch, View, useWindowDimensions } from "react-native";
+import { ArrowLeft, ChevronDown, ChevronRight, LogOut, MapPin, Pencil } from "lucide-react-native";
 import { router } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -11,11 +11,12 @@ import {
   Brand,
   Button,
   Card,
+  CustomerLoginRequired,
   Choice,
-  Empty,
   Field,
   MenuRow,
   Screen,
+  SettingsFieldContext,
   Section,
   Txt,
   usePalette,
@@ -35,16 +36,17 @@ import { CodeInput } from "./AuthScreens";
 import { QueryState } from "./UserScreens";
 import LaundryMap from "./LaundryMap";
 import { AddressFields, FormError } from "./AddressFields";
+import { coordinates } from "./discovery";
 import { addressValues, addressError, addressPayload } from "./address";
 import { saveDefaultAddress, sameSavedAddress } from "./default-address";
 import { message, notify } from "./data";
 import PickerField from "./PickerField";
-import { validBirthdate } from "./form-values";
+import { profileGenders, validBirthdate } from "./form-values";
 import { useLaundryDraft } from "./store";
 import { ProfilePhotoControl } from "./ProfilePhotoControl";
 import { useLogout } from "./useLogout";
 import { ShopAccountCredibility } from './ShopRequirements';
-import { DesktopShopSettings, SettingsSaveBar, SettingsSection, hasSettingsChanges, useDesktopShopSettings } from './DesktopShopSettings';
+import { DesktopShopSettings, SettingsChangeBar, SettingsSection, hasSettingsChanges, useDesktopShopSettings } from './DesktopShopSettings';
 import { CustomerProfileFrame, ProfileFact, useDesktopCustomerProfile } from './CustomerProfileFrame';
 
 export function UserProfileDesign() {
@@ -56,7 +58,8 @@ export function UserProfileDesign() {
   const profile = useProfile();
   const owned = useOwnedShop();
   const data = profile.data || user;
-  if (desktop && user) return <CustomerProfileFrame active="overview" title="Your profile" description="Your personal details, saved addresses, and account preferences in one place.">
+  if (!user) return <CustomerLoginRequired title="Profile" />;
+  if (desktop) return <CustomerProfileFrame title="Your profile" description="Your personal details, saved addresses, and account preferences in one place.">
     <QueryState loading={profile.isLoading} error={profile.error} retry={() => profile.refetch()} />
     <Card style={{ padding: 22, flexDirection: 'row', alignItems: 'center', gap: 20 }}>
       <ProfilePhotoControl userId={user.id} photoUrl={data?.photoUrl} size={88} />
@@ -87,83 +90,72 @@ export function UserProfileDesign() {
   </CustomerProfileFrame>;
   return (
     <Screen background={palette.surface} padded={false}>
-      {!user ? (
-        <Empty
-          title="Login Required"
-          message="Please login to view your profile"
-          action="Login"
-          onPress={() => router.push("/(auth)/login")}
+      <View style={{ backgroundColor: palette.surface, alignItems: "center", paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24, gap: 12 }}>
+        <View style={{ width: "100%", maxWidth: 720, minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back to Home" onPress={() => router.replace("/(user)/home")}
+            style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "white", opacity: pressed ? 0.8 : 1 })}>
+            <ArrowLeft size={20} color={palette.ink} />
+          </Pressable>
+          <Txt accessibilityRole="header" style={{ color: palette.ink, fontSize: 16, fontWeight: "600", textAlign: "center" }}>Settings</Txt>
+          <Pressable accessibilityRole="button" accessibilityLabel="Edit profile" onPress={() => go("edit-profile")}
+            style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "white", opacity: pressed ? 0.8 : 1 })}>
+            <Pencil size={18} color={palette.ink} />
+          </Pressable>
+        </View>
+        <ProfilePhotoControl userId={user.id} photoUrl={data?.photoUrl} />
+        <Txt style={{ color: palette.ink, fontSize: 20, lineHeight: 26, fontWeight: "700", textAlign: "center" }}>{data?.name}</Txt>
+        <Txt style={{ color: palette.muted, textAlign: "center" }}>{data?.email}</Txt>
+      </View>
+      <View style={{ width: "100%", maxWidth: 720, alignSelf: "center", padding: 16, gap: 8 }}>
+        <Section title="Personal details" />
+        <QueryState
+          loading={profile.isLoading}
+          error={profile.error}
+          retry={() => profile.refetch()}
         />
-      ) : (
-        <>
-          <View style={{ backgroundColor: palette.surface, alignItems: "center", paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24, gap: 12 }}>
-            <View style={{ width: "100%", maxWidth: 720, minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Back to Home" onPress={() => router.replace("/(user)/home")}
-                style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "white", opacity: pressed ? 0.8 : 1 })}>
-                <ArrowLeft size={20} color={palette.ink} />
-              </Pressable>
-              <Txt accessibilityRole="header" style={{ color: palette.ink, fontSize: 16, fontWeight: "600", textAlign: "center" }}>Settings</Txt>
-              <Pressable accessibilityRole="button" accessibilityLabel="Edit profile" onPress={() => go("edit-profile")}
-                style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "white", opacity: pressed ? 0.8 : 1 })}>
-                <Pencil size={18} color={palette.ink} />
-              </Pressable>
-            </View>
-            <ProfilePhotoControl userId={user.id} photoUrl={data?.photoUrl} />
-            <Txt style={{ color: palette.ink, fontSize: 20, lineHeight: 26, fontWeight: "700", textAlign: "center" }}>{data?.name}</Txt>
-            <Txt style={{ color: palette.muted, textAlign: "center" }}>{data?.email}</Txt>
+        <View style={{ backgroundColor: "white", borderWidth: 1, borderColor: palette.line, borderRadius: 14, overflow: "hidden" }}>
+        {[
+          {
+            icon: "locationblue.png" as const,
+            text: address(profile.data) || "No address",
+          },
+          {
+            icon: "contact.png" as const,
+            text: profile.data?.phone || "No phone",
+          },
+          { icon: "mail.png" as const, text: data?.email || "No email" },
+          {
+            icon: "birthdate.png" as const,
+            text: profile.data?.birthdate?.slice(0, 10) || "No birthdate",
+          },
+          {
+            icon: "gender.png" as const,
+            text: profile.data?.gender || "No gender",
+          },
+        ].map((row) => (
+          <View key={row.icon} style={[styles.row, { minHeight: 54, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: "white", borderBottomWidth: row.icon === "gender.png" ? 0 : 1, borderBottomColor: palette.line }]}>
+            <Asset name={row.icon} size={21} />
+            <Txt style={[styles.grow, { color: palette.ink }]}>{row.text}</Txt>
           </View>
-          <View style={{ width: "100%", maxWidth: 720, alignSelf: "center", padding: 16, gap: 8 }}>
-            <Section title="Personal details" />
-            <QueryState
-              loading={profile.isLoading}
-              error={profile.error}
-              retry={() => profile.refetch()}
-            />
-            <View style={{ backgroundColor: "white", borderWidth: 1, borderColor: palette.line, borderRadius: 14, overflow: "hidden" }}>
-            {[
-              {
-                icon: "locationblue.png" as const,
-                text: address(profile.data) || "No address",
-              },
-              {
-                icon: "contact.png" as const,
-                text: profile.data?.phone || "No phone",
-              },
-              { icon: "mail.png" as const, text: data?.email || "No email" },
-              {
-                icon: "birthdate.png" as const,
-                text: profile.data?.birthdate?.slice(0, 10) || "No birthdate",
-              },
-              {
-                icon: "gender.png" as const,
-                text: profile.data?.gender || "No gender",
-              },
-            ].map((row) => (
-              <View key={row.icon} style={[styles.row, { minHeight: 54, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: "white", borderBottomWidth: row.icon === "gender.png" ? 0 : 1, borderBottomColor: palette.line }]}>
-                <Asset name={row.icon} size={21} />
-                <Txt style={[styles.grow, { color: palette.ink }]}>{row.text}</Txt>
-              </View>
-            ))}
-            </View>
-            <Section title="Account" />
-            <View style={{ backgroundColor: "white", borderWidth: 1, borderColor: palette.line, borderRadius: 14, overflow: "hidden" }}>
-              <ProfileAction title="Addresses" asset="locationblue.png" onPress={() => go("addresses")} />
-              <ProfileAction title="Transactions" asset="transaction.png" onPress={() => go("history")} />
-            </View>
-            <Button
-              title={owned.data?.approvalStatus === "Approved" ? "Switch to Shop Mode" : owned.data ? "Shop Application Status" : "Apply to Open a Shop"}
-              color={palette.blue}
-              icon={<Asset name="shop.png" tint="white" size={20} />}
-              onPress={() => owned.data?.approvalStatus === "Approved" ? router.replace("/shop/profile") : go("register-shop")}
-            />
-            <Pressable accessibilityRole="button" accessibilityLabel="Logout" onPress={logout} style={({ pressed }) => [styles.row, { minHeight: 54, marginTop: 4, paddingHorizontal: 16, borderRadius: 12, backgroundColor: pressed ? "#FDECEC" : "white", borderWidth: 1, borderColor: palette.line }]}>
-              <LogOut size={20} color={palette.danger} />
-              <Txt style={[styles.grow, { color: palette.danger, fontWeight: "600" }]}>Logout</Txt>
-              <ChevronRight size={18} color={palette.muted} />
-            </Pressable>
-          </View>
-        </>
-      )}
+        ))}
+        </View>
+        <Section title="Account" />
+        <View style={{ backgroundColor: "white", borderWidth: 1, borderColor: palette.line, borderRadius: 14, overflow: "hidden" }}>
+          <ProfileAction title="Addresses" asset="locationblue.png" onPress={() => go("addresses")} />
+          <ProfileAction title="Transactions" asset="transaction.png" onPress={() => go("history")} />
+        </View>
+        <Button
+          title={owned.data?.approvalStatus === "Approved" ? "Switch to Shop Mode" : owned.data ? "Shop Application Status" : "Apply to Open a Shop"}
+          color={palette.blue}
+          icon={<Asset name="shop.png" tint="white" size={20} />}
+          onPress={() => owned.data?.approvalStatus === "Approved" ? router.replace("/shop/profile") : go("register-shop")}
+        />
+        <Pressable accessibilityRole="button" accessibilityLabel="Logout" onPress={logout} style={({ pressed }) => [styles.row, { minHeight: 54, marginTop: 4, paddingHorizontal: 16, borderRadius: 12, backgroundColor: pressed ? "#FDECEC" : "white", borderWidth: 1, borderColor: palette.line }]}>
+          <LogOut size={20} color={palette.danger} />
+          <Txt style={[styles.grow, { color: palette.danger, fontWeight: "600" }]}>Logout</Txt>
+          <ChevronRight size={18} color={palette.muted} />
+        </Pressable>
+      </View>
     </Screen>
   );
 }
@@ -176,21 +168,42 @@ function ProfileAction({ title, asset, onPress }: { title: string; asset: "locat
     <ChevronRight size={18} color={palette.muted} />
   </Pressable>;
 }
+function GenderDropdown({ value, onChange, disabled }: { value?: string; onChange: (value: string) => void; disabled: boolean }) {
+  const palette = usePalette();
+  const [open, setOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
+  return <View style={{ gap: 4 }}>
+    <Txt style={{ fontSize: 12, fontWeight: '500', lineHeight: 18 }}>Gender</Txt>
+    <Pressable accessibilityRole="button" accessibilityLabel="Gender" accessibilityValue={{ text: value || 'Select gender' }}
+      accessibilityState={{ expanded: open, disabled }} disabled={disabled} onPress={() => setOpen(current => !current)}
+      onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+      style={{ minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: open || focused ? palette.accent : palette.line, backgroundColor: open || focused ? palette.input : palette.surface }}>
+      <Txt style={{ color: value ? palette.ink : palette.muted }}>{value || 'Select gender'}</Txt>
+      <ChevronDown size={16} color={palette.primary} />
+    </Pressable>
+    {open && <View accessibilityRole="radiogroup" accessibilityLabel="Gender options" style={{ paddingHorizontal: 10, borderWidth: 1, borderColor: palette.line, borderRadius: 12, backgroundColor: palette.input }}>
+      {profileGenders.map(option => <Choice key={option} label={option} selected={option === value}
+        onPress={() => { if (!disabled) { onChange(option); setOpen(false); } }} />)}
+    </View>}
+  </View>;
+}
+
 export function EditProfileDesign({ account = false }: { account?: boolean }) {
   const desktop = useDesktopShopSettings();
-  const customerDesktop = useDesktopCustomerProfile() && !account;
+  const { width } = useWindowDimensions();
+  const wideSettings = width >= 768;
   const palette = usePalette();
   const { go } = useFlowNavigation();
   const profile = useProfile();
   const auth = useAuthStore();
+  const savedPoint = coordinates(profile.data);
   const cache = useQueryClient();
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [editKey, setEditKey] = useState<string | null>(null);
   const [savedValues, setSavedValues] = useState<Record<string, string> | null>(null);
   const initializedProfile = useRef<number | null>(null);
   useEffect(() => {
-    if (profile.data && (!(customerDesktop || desktop) || initializedProfile.current !== profile.data.id)) {
+    if (profile.data && ((account && !desktop) || initializedProfile.current !== profile.data.id)) {
       initializedProfile.current = profile.data.id;
       const initial = Object.fromEntries(
           Object.entries(profile.data).map(([key, value]) => [
@@ -207,11 +220,14 @@ export function EditProfileDesign({ account = false }: { account?: boolean }) {
       setValues(initial);
       setSavedValues(initial);
     }
-  }, [profile.data, customerDesktop, desktop]);
+  }, [profile.data, account, desktop]);
   async function save() {
     if (!auth.user || busy) return;
-    if (values.name?.trim().length < 2)
+    const name = values.name?.trim() || "";
+    if (name.length < 2 || name.length > 100)
       return notify("Profile", "Please enter your full name.");
+    if (values.phone !== savedValues?.phone && values.phone && !/^\d{1,11}$/.test(values.phone))
+      return notify("Contact Number", "Enter a contact number with up to 11 digits.");
     if (
       values.birthdate &&
       !validBirthdate(values.birthdate)
@@ -230,42 +246,69 @@ export function EditProfileDesign({ account = false }: { account?: boolean }) {
           .filter(
             (key) =>
               values[key] !== undefined &&
+              !(key === "phone" && values.phone === savedValues?.phone) &&
+              !(key === "gender" && values.gender === savedValues?.gender) &&
               !(key === "birthdate" && !values[key]),
           )
-          .map((key) => [key, values[key]]),
+          .map((key) => [key, key === "name" ? name : values[key]]),
       );
       const user = await api.put<Profile>(`/users/${auth.user.id}`, payload);
       await auth.setAuth(user, auth.token!);
       cache.setQueryData(["user", user.id], user);
       toast.success({ title: "Profile updated", message: "Your changes are saved." });
-      if (desktop && account) {
-        const saved = { ...values, name: user.name ?? '', phone: user.phone ?? '' };
+      if (!account || desktop) {
+        const saved = { ...values, name: user.name ?? '', phone: user.phone ?? '',
+          ...(!account ? { birthdate: user.birthdate?.slice(0, 10) ?? '', gender: user.gender ?? '' } : {}) };
         setValues(saved);
         setSavedValues(saved);
-      } else if (customerDesktop) router.replace('/(user)/profile'); else router.back();
+      } else router.back();
     } catch (error) {
       fail(error);
     } finally {
       setBusy(false);
     }
   }
-  if (customerDesktop) return <CustomerProfileFrame active="edit" title="Personal information" description="Keep your contact information and personal details up to date.">
-    <QueryState loading={profile.isLoading} error={profile.error} retry={() => profile.refetch()} />
-    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 18 }}>
-      <View style={{ flex: 1.8, minWidth: 0 }}><SettingsSection title="Profile details" description="Changes apply to your customer account.">
-        {auth.user && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18, borderBottomWidth: 1, borderBottomColor: palette.line, paddingBottom: 16 }}><ProfilePhotoControl userId={auth.user.id} photoUrl={profile.data?.photoUrl} size={80} /><View style={{ flex: 1, gap: 4 }}><Txt style={{ fontSize: 14, fontWeight: '600' }}>Profile photo</Txt><Txt style={{ fontSize: 12, color: palette.muted }}>Use the photo menu to change or remove your picture.</Txt></View></View>}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
-          {[{ key: 'name', label: 'Name' }, { key: 'phone', label: 'Contact Number' }, { key: 'email', label: 'Email Address' }].map(field => <View key={field.key} style={{ flexBasis: '46%', flexGrow: 1, minWidth: 0 }}><Field compact label={field.label} value={values[field.key] || ''} editable={field.key !== 'email' && !busy} keyboardType={field.key === 'phone' ? 'phone-pad' : field.key === 'email' ? 'email-address' : 'default'} onChangeText={value => setValues(current => ({ ...current, [field.key]: value }))} />{field.key === 'email' && <Txt style={{ fontSize: 11, color: palette.muted, marginTop: 4 }}>Your sign-in email is read-only.</Txt>}</View>)}
-          <View style={{ flexBasis: '46%', flexGrow: 1, minWidth: 0 }}><PickerField label="Birthdate" mode="date" value={values.birthdate || ''} maximumDate={new Date()} onChange={birthdate => setValues(current => ({ ...current, birthdate }))} /></View>
-          <View style={{ flexBasis: '46%', flexGrow: 1, minWidth: 0 }}><Field compact label="Gender" placeholder="Optional" value={values.gender || ''} editable={!busy} onChangeText={gender => setValues(current => ({ ...current, gender }))} /></View>
+  if (!account) return <CustomerProfileFrame title="Profile" description="Manage your personal details, delivery address, and account access."
+    onBack={() => router.replace('/(user)/profile')} backDisabled={busy}
+    saveBar={(hasSettingsChanges(savedValues, values) || busy) && <SettingsChangeBar testID="customer-profile-save-bar" onSave={save}
+      onDiscard={() => { if (savedValues) setValues(savedValues); }} busy={busy} />}>
+    <View style={{ gap: 16 }}>
+      <QueryState loading={profile.isLoading} error={profile.error} retry={() => profile.refetch()} />
+      <SettingsFieldContext.Provider value>
+        <View testID="profile-settings-form">
+          <SettingsSection title="Profile details" description="Changes apply to your customer account.">
+            {auth.user && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18, borderBottomWidth: 1, borderBottomColor: palette.line, paddingBottom: 16 }}><ProfilePhotoControl userId={auth.user.id} photoUrl={profile.data?.photoUrl} size={80} /><View style={{ flex: 1, gap: 4 }}><Txt style={{ fontSize: 14, fontWeight: '600' }}>Profile photo</Txt><Txt style={{ fontSize: 12, color: palette.muted }}>Use the photo menu to change or remove your picture.</Txt></View></View>}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
+              {[{ key: 'name', label: 'Name' }, { key: 'phone', label: 'Contact Number' }, { key: 'email', label: 'Email Address' }].map(field => <View key={field.key} style={{ flexBasis: width >= 620 ? '46%' : '100%', flexGrow: 1, minWidth: 0 }}><Field compact label={field.label} value={values[field.key] || ''} maxLength={field.key === 'name' ? 100 : undefined} editable={field.key !== 'email' && !busy} keyboardType={field.key === 'phone' ? 'phone-pad' : field.key === 'email' ? 'email-address' : 'default'} onChangeText={value => setValues(current => ({ ...current, [field.key]: value }))} />{field.key === 'email' && <Txt style={{ fontSize: 11, color: palette.muted, marginTop: 4 }}>Your sign-in email is read-only.</Txt>}</View>)}
+              <View style={{ flexBasis: width >= 620 ? '46%' : '100%', flexGrow: 1, minWidth: 0 }}><PickerField label="Birthdate" mode="date" value={values.birthdate || ''} maximumDate={new Date()} disabled={busy} onChange={birthdate => setValues(current => ({ ...current, birthdate }))} /></View>
+              <View style={{ flexBasis: '100%', minWidth: 0 }}><GenderDropdown value={values.gender} disabled={busy} onChange={gender => setValues(current => ({ ...current, gender }))} /></View>
+            </View>
+          </SettingsSection>
         </View>
-        <SettingsSaveBar onSave={save} busy={busy} />
-      </SettingsSection></View>
-      <View style={{ flex: 1, minWidth: 0, gap: 16 }}>
-        <SettingsSection title="Primary address" description="Your default location for pickup and delivery."><Txt style={{ fontSize: 13, lineHeight: 22 }}>{address(profile.data) || 'No address saved'}</Txt><Button title="Edit address" compact outline onPress={() => { useLaundryDraft.getState().set({ address: null }); go('confirm-location'); }} /></SettingsSection>
-        <SettingsSection title="Account access"><Button title="Change Password" compact outline onPress={() => go('change-password')} /><Button title="Delete Account" compact outline color={palette.danger} onPress={() => go('delete-account')} /></SettingsSection>
-        <SettingsSection title="Connected accounts" description="Account linking is currently unavailable."><View style={{ flexDirection: 'row', gap: 12 }}><Txt style={{ flex: 1, fontSize: 12, color: palette.muted }}>Google · Unavailable</Txt><Txt style={{ flex: 1, fontSize: 12, color: palette.muted }}>Facebook · Unavailable</Txt></View></SettingsSection>
-      </View>
+      </SettingsFieldContext.Provider>
+      <SettingsSection title="Primary address" description="Your default location for pickup and delivery.">
+        <View testID="primary-address-map" style={{ height: wideSettings ? 320 : 230, borderRadius: 14, overflow: 'hidden', backgroundColor: palette.surface }}>
+          <LaundryMap latitude={savedPoint?.latitude} longitude={savedPoint?.longitude} showPin={!!savedPoint} showExpand={false} />
+        </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: 12, borderRadius: 12, backgroundColor: palette.surface }}>
+          <MapPin size={20} color={palette.primary} />
+          <View style={{ flex: 1, minWidth: 140, gap: 3 }}>
+            <Txt style={{ fontSize: 14, lineHeight: 21, fontWeight: '600' }}>{address(profile.data) || 'No address saved'}</Txt>
+            {!savedPoint && <Txt style={{ fontSize: 12, color: palette.muted }}>Add a map pin when you edit your address.</Txt>}
+          </View>
+          <Button title="Edit address" compact onPress={() => { useLaundryDraft.getState().set({ address: null }); go('confirm-location'); }} />
+        </View>
+      </SettingsSection>
+      <SettingsSection title="Account access">
+        <Button title="Change Password" compact outline onPress={() => go('change-password')} />
+        <Button title="Delete Account" compact outline color={palette.danger} onPress={() => go('delete-account')} />
+      </SettingsSection>
+      <SettingsSection title="Connected accounts" description="Account linking is currently unavailable.">
+        <View style={{ flexDirection: 'row', gap: 12 }}>
+          <Txt style={{ flex: 1, fontSize: 12, color: palette.muted }}>Google · Unavailable</Txt>
+          <Txt style={{ flex: 1, fontSize: 12, color: palette.muted }}>Facebook · Unavailable</Txt>
+        </View>
+      </SettingsSection>
     </View>
   </CustomerProfileFrame>;
   if (desktop && account) return <DesktopShopSettings title="Account information" description="Manage your personal details and shop verification records." active="account"
@@ -277,224 +320,29 @@ export function EditProfileDesign({ account = false }: { account?: boolean }) {
         <View style={{ flex: 1, minWidth: 0 }}><Txt style={{ fontSize: 15, fontWeight: '600' }}>{values.name || auth.user?.name}</Txt><Txt style={{ fontSize: 12, color: palette.muted }}>{values.email || auth.user?.email}</Txt></View>
         <Txt style={{ fontSize: 12, color: palette.muted }}>{profile.data?.adminReference || profile.data?.customerReference || `Account #${auth.user?.id}`}</Txt>
       </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>{[{ key: 'name', label: 'Name' }, { key: 'phone', label: 'Contact Number' }, { key: 'email', label: 'Email Address' }].map(field => <View key={field.key} style={{ flexBasis: '45%', flexGrow: 1, minWidth: 0 }}><Field compact label={field.label} keyboardType={field.key === 'phone' ? 'phone-pad' : field.key === 'email' ? 'email-address' : 'default'} value={values[field.key] || ''} editable={field.key !== 'email' && !busy} onChangeText={value => setValues(current => ({ ...current, [field.key]: value }))} />{field.key === 'email' && <Txt style={{ fontSize: 11, color: palette.muted, marginTop: 6 }}>Your sign-in email is read-only.</Txt>}</View>)}</View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>{[{ key: 'name', label: 'Name' }, { key: 'phone', label: 'Contact Number' }, { key: 'email', label: 'Email Address' }].map(field => <View key={field.key} style={{ flexBasis: '45%', flexGrow: 1, minWidth: 0 }}><Field compact label={field.label} keyboardType={field.key === 'phone' ? 'phone-pad' : field.key === 'email' ? 'email-address' : 'default'} value={values[field.key] || ''} maxLength={field.key === 'name' ? 100 : undefined} editable={field.key !== 'email' && !busy} onChangeText={value => setValues(current => ({ ...current, [field.key]: value }))} />{field.key === 'email' && <Txt style={{ fontSize: 11, color: palette.muted, marginTop: 6 }}>Your sign-in email is read-only.</Txt>}</View>)}</View>
     </SettingsSection>
     <ShopAccountCredibility compact />
     <Card style={{ padding: 16, flexDirection: 'row', alignItems: 'center', gap: 16 }}><View style={{ flex: 1, gap: 2 }}><Txt style={{ fontSize: 14, fontWeight: '600' }}>Account access</Txt><Txt style={{ fontSize: 12, color: palette.muted }}>Manage your password or close your account.</Txt></View><Button title="Change Password" compact outline onPress={() => go('change-password')} /><Button title="Delete Account" compact outline color={palette.danger} onPress={() => go('delete-account')} /></Card>
   </DesktopShopSettings>;
-  return (
-    <Screen
-      title={account ? "Account Information" : "Profile"}
-      background={account ? palette.surface : "white"}
-      footer={
-        <Button
-          title="Save Changes"
-          busy={busy}
-          color={palette.navy}
-          onPress={save}
-        />
-      }
-    >
-      <View style={styles.stack}>
-        <QueryState
-          loading={profile.isLoading}
-          error={profile.error}
-          retry={() => profile.refetch()}
-        />
-        <Card
-          style={
-            account
-              ? undefined
-              : { padding: 0, borderWidth: 0, shadowOpacity: 0, elevation: 0 }
-          }
-        >
-          {account ? (
-            <Section title="Account Details" />
-          ) : (
-            <Pressable accessibilityRole="button"
-              disabled accessibilityState={{ disabled: true }}
-              style={[
-                styles.row,
-                {
-                  paddingVertical: 16,
-                  borderBottomWidth: 1,
-                  borderBottomColor: palette.line,
-                },
-              ]}
-            >
-              <Asset name="profile.png" tint={palette.primary} />
-              <Txt style={{ color: palette.primary, fontWeight: "600" }}>
-                Profile photo updates are unavailable
-              </Txt>
-            </Pressable>
-          )}
-          {account && (
-            <Field
-              label="ID"
-              value={String(auth.user?.id || "")}
-              editable={false}
-            />
-          )}
-          {[
-            { key: "name", label: "Name" },
-            { key: "phone", label: "Contact Number" },
-            { key: "email", label: "Email Address" },
-            ...(!account
-              ? [
-                { key: "birthdate", label: "Birthdate" },
-                { key: "gender", label: "Gender" },
-              ]
-              : []),
-          ].map((field) =>
-            field.key === "birthdate" ? (
-              <PickerField key={field.key} label="Birthdate" mode="date" value={values.birthdate || ""} maximumDate={new Date()}
-                onChange={birthdate => setValues(current => ({ ...current, birthdate }))} />
-            ) : account ? (
-              <Field
-                key={field.key}
-                label={field.label}
-                value={values[field.key] || ""}
-                onChangeText={(value) =>
-                  setValues({ ...values, [field.key]: value })
-                }
-                editable={field.key !== "email"}
-              />
-            ) : (
-              <Pressable accessibilityRole="button"
-                key={field.key}
-                disabled={field.key === "email"}
-                onPress={() => setEditKey(field.key)}
-                style={[
-                  styles.between,
-                  {
-                    paddingVertical: 18,
-                    borderBottomWidth: 1,
-                    borderBottomColor: palette.line,
-                  },
-                ]}
-              >
-                <View style={{ gap: 6, flex: 1 }}>
-                  <Txt style={{ color: palette.primary, fontWeight: "600" }}>
-                    {field.label}
-                  </Txt>
-                  <Txt style={styles.muted}>
-                    {values[field.key] || "Not provided"}
-                  </Txt>
-                </View>
-                {field.key !== "email" && (
-                  <Asset name="edit.png" size={20} tint={palette.primary} />
-                )}
-              </Pressable>
-            ),
-          )}
-          {!account && <MenuRow title="Address" detail={address(profile.data) || "Add your address"} asset="locationblue.png"
-            onPress={() => go("addresses")} />}
-        </Card>
-        {account ? (
-          <ShopAccountCredibility />
-        ) : (
-          <Card
-            style={{
-              padding: 0,
-              borderWidth: 0,
-              shadowOpacity: 0,
-              elevation: 0,
-            }}
-          >
-            <Section title="Connected accounts" />
-            <View style={{ gap: 16 }}>
-              <Pressable accessibilityRole="button"
-                accessibilityLabel="Bind Google account"
-                disabled accessibilityState={{ disabled: true }}
-              >
-                <View style={styles.between}>
-                  <View style={styles.row}>
-                    <Asset name="google.png" size={24} />
-                    <Txt>Google</Txt>
-                  </View>
-                  <Txt style={styles.muted}>Unavailable</Txt>
-                </View>
-              </Pressable>
-              <Pressable accessibilityRole="button"
-                accessibilityLabel="Bind Facebook account"
-                disabled accessibilityState={{ disabled: true }}
-              >
-                <View style={styles.between}>
-                  <View style={styles.row}>
-                    <Asset name="facebook.png" size={24} />
-                    <Txt>Facebook</Txt>
-                  </View>
-                  <Txt style={styles.muted}>Unavailable</Txt>
-                </View>
-              </Pressable>
-            </View>
-          </Card>
-        )}
-        <MenuRow
-          title="Change Password"
-          onPress={() => go("change-password")}
-        />
-        <MenuRow
-          title="Delete Account"
-          color={palette.danger}
-          onPress={() => go("delete-account")}
-        />
-      </View>
-      <Modal
-        visible={!!editKey}
-        transparent
-        animationType="none"
-        onRequestClose={() => setEditKey(null)}
-      >
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: "#00000066",
-            justifyContent: "center",
-            padding: 24,
-          }}
-        >
-          <Card>
-            <Txt style={styles.heading}>
-              Edit{" "}
-              {editKey === "phone"
-                ? "Contact Number"
-                : editKey === "birthdate"
-                  ? "Birthdate"
-                  : editKey}
-            </Txt>
-            <Field
-              value={editKey ? values[editKey] || "" : ""}
-              onChangeText={(value) =>
-                editKey && setValues({ ...values, [editKey]: value })
-              }
-              placeholder={
-                editKey === "birthdate" ? "YYYY-MM-DD" : "Enter new value"
-              }
-              autoFocus
-              keyboardType={editKey === "phone" ? "phone-pad" : "default"}
-            />
-            <View style={styles.row}>
-              <Button
-                title="Cancel"
-                outline
-                color={palette.navy}
-                onPress={() => setEditKey(null)}
-                style={styles.grow}
-              />
-              <Button
-                title="Save"
-                color={palette.navy}
-                onPress={() => setEditKey(null)}
-                style={styles.grow}
-              />
-            </View>
-          </Card>
-        </View>
-      </Modal>
-    </Screen>
-  );
+  return <Screen title="Account Information" background={palette.surface}
+    footer={<Button title="Save Changes" busy={busy} color={palette.navy} onPress={save} />}>
+    <View style={styles.stack}>
+      <QueryState loading={profile.isLoading} error={profile.error} retry={() => profile.refetch()} />
+      <Card>
+        <Section title="Account Details" />
+        <Field label="ID" value={String(auth.user?.id || "")} editable={false} />
+        <Field label="Name" value={values.name || ""} maxLength={100} onChangeText={name => setValues(current => ({ ...current, name }))} editable={!busy} />
+        <Field label="Contact Number" value={values.phone || ""} keyboardType="phone-pad" onChangeText={phone => setValues(current => ({ ...current, phone }))} editable={!busy} />
+        <Field label="Email Address" value={values.email || ""} editable={false} />
+      </Card>
+      <ShopAccountCredibility />
+      <MenuRow title="Change Password" onPress={() => go("change-password")} />
+      <MenuRow title="Delete Account" color={palette.danger} onPress={() => go("delete-account")} />
+    </View>
+  </Screen>;
 }
+
 export function ChangePasswordDesign({
   security = false,
 }: {
@@ -941,7 +789,11 @@ export function LocationDesign({ stage = "add-location", checkout = false }: { s
     </View>}>
     <View style={styles.stack}>
       <QueryState loading={profile.isLoading} error={profile.error} retry={() => profile.refetch()} />
-      <Card><Section title="Delivery Address" /><AddressFields values={values} setValues={setValues} /></Card>
+      <SettingsFieldContext.Provider value>
+        <View testID="address-settings-form">
+          <SettingsSection title="Delivery address"><AddressFields values={values} setValues={setValues} compact /></SettingsSection>
+        </View>
+      </SettingsFieldContext.Provider>
     </View>
   </Screen>;
 }

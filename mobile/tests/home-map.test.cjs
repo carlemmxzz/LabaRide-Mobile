@@ -25,7 +25,8 @@ function elements(node, type) {
   return [...(node.type === type ? [node] : []), ...elements(node.props.children, type)];
 }
 const discovery = load('discovery.ts'), address = load('address.ts');
-const mapData = load('discovery-map.ts', { './discovery': discovery });
+const photo = load('ShopPhoto.tsx', { react: React, 'react-native': {}, 'lucide-react-native': {}, '../api/client': { API_URL: 'https://labaride.test' }, './ui': {} });
+const mapData = load('discovery-map.ts', { './discovery': discovery, './ShopPhoto': photo });
 const { discoveryMapHtml } = load('discoveryMapHtml.ts', { './discovery-map': mapData, './mapLogo': { LOGO_SPLASH_B64: 'data:image/png;base64,test' } });
 const origin = { latitude: 13.62, longitude: 123.19, address_line_1: '12 Main Street', city: 'Naga' };
 const shops = [
@@ -94,7 +95,9 @@ function engine(token = 'public-token') {
   const nodes = Object.fromEntries(['message', 'status', 'retry'].map(id => [id, { style: {}, hidden: false, textContent: '' }]));
   const map = { attributionControl: { setPrefix() {} }, setView(_point, value) { zoom = value; viewChanges++; return this; }, fitBounds() { boundsChanges++; return this; }, getZoom: () => zoom, on() {}, invalidateSize() {}, project(point) { return { x: point[1] * 256 * 2 ** zoom / 360, y: point[0] * 256 * 2 ** zoom / 360 }; } };
   const context = { console, location: { origin: 'https://labaride.test' }, parent: { postMessage: message => messages.push(message) },
-    document: { getElementById: id => nodes[id], createElement: () => ({}), head: { appendChild() {} } },
+    document: { getElementById: id => nodes[id], createElement: () => ({
+      children: [], appendChild(child) { this.children.push(child); }, classList: { add() {} },
+    }), head: { appendChild() {} } },
     setTimeout() {}, clearTimeout() {}, addEventListener: (name, fn) => { listeners[name] = fn; },
     L: { map() { creates++; return map; }, tileLayer: () => ({ addTo() { return this; }, on() {}, remove() {} }), divIcon: value => value,
       marker(point, options) { const marker = { point, options, handlers: {}, addTo() { active.add(this); return this; }, on(name, fn) { this.handlers[name] = fn; return this; }, remove() { active.delete(this); } }; return marker; },
@@ -140,6 +143,20 @@ test('shop and cluster markers send preview choices instead of navigating and ca
   const cluster = [...app.active].find(marker => marker.options.title.startsWith('2 laundry'));
   assert.ok(cluster); cluster.handlers.click();
   assert.deepEqual(Array.from(app.messages.find(message => message.type === 'discovery-cluster').ids), [2, 4]);
+});
+
+test('individual shop markers use their uploaded photo and fall back if it cannot load', () => {
+  const app = engine(), photoUrl = '/api/shops/2/photo?v=123';
+  const [shop] = shops;
+  app.update(mapData.discoveryMapData({ shops: [{ ...shop, photoUrl }] }));
+  const [image] = [...app.active][0].options.icon.html.children;
+  assert.equal(image.src, 'https://labaride.test' + photoUrl);
+  image.onerror();
+  assert.equal(image.src, 'data:image/png;base64,test');
+  assert.equal(image.className, 'placeholder');
+  assert.equal(image.onerror, null);
+  app.update(mapData.discoveryMapData({ shops: [shop] }));
+  assert.equal([...app.active][0].options.icon.html.children[0].src, image.src);
 });
 
 test('map rejects invalid coordinates, ignores untrusted messages, and handles missing imagery configuration', () => {

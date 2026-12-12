@@ -1,8 +1,8 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Animated, Easing, Platform, Pressable, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Platform, Pressable, View, useWindowDimensions } from 'react-native';
 import { router, useSegments, type Href } from 'expo-router';
 import { ArrowUpRight, LayoutGrid, Shield, Store, UserRound } from 'lucide-react-native';
-import { Button, Card, Screen, ShopSettingsFieldContext, Txt, usePalette } from './ui';
+import { Button, Card, Screen, SettingsFieldContext, Txt, usePalette } from './ui';
 
 export function useDesktopShopSettings() {
   const { width } = useWindowDimensions();
@@ -48,36 +48,47 @@ export function DesktopShopSettings({ title, description, active, children, save
             <Txt accessibilityRole="header" style={{ fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -.6 }}>{title}</Txt>
             <Txt style={{ color: palette.muted, fontSize: 13 }}>{description}</Txt>
           </View>
-          <ShopSettingsFieldContext.Provider value>{children}</ShopSettingsFieldContext.Provider>
+          <SettingsFieldContext.Provider value>{children}</SettingsFieldContext.Provider>
         </View>
       </View>
     </Screen>
-    {saveActions && (saveActions.dirty || saveActions.busy) && <ShopSaveBar {...saveActions} />}
+    {saveActions && (saveActions.dirty || saveActions.busy) && <SettingsChangeBar {...saveActions} />}
   </View>;
 }
 
-function ShopSaveBar({ onSave, onDiscard, busy, title = 'Save Changes', error }: ShopSaveActions) {
+export function SettingsChangeBar({ onSave, onDiscard, busy, title = 'Save Changes', error, testID = 'shop-settings-save-bar' }: Omit<ShopSaveActions, 'dirty'> & { testID?: string }) {
   const palette = usePalette();
-  const slide = useRef(new Animated.Value(1)).current;
+  const slide = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    slide.setValue(0);
-    const animation = Animated.timing(slide, { toValue: 1, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: false, isInteraction: false });
-    animation.start();
-    return () => animation.stop();
+    let active = true;
+    const animation = Animated.timing(slide, { toValue: 1, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web', isInteraction: false });
+    const show = (reduced: boolean) => {
+      if (!active) return;
+      if (reduced) slide.setValue(1);
+      else animation.start();
+    };
+    if (Platform.OS === 'web') show(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    else void AccessibilityInfo.isReduceMotionEnabled().then(show, () => show(true));
+    return () => { active = false; animation.stop(); };
   }, [slide]);
-  return <Animated.View testID="shop-settings-save-bar" style={{
+  const { width } = useWindowDimensions();
+  const narrow = width < 480;
+  return <Animated.View testID={testID} style={{
     position: 'absolute', bottom: 20, alignSelf: 'center', width: '90%', maxWidth: 680,
     padding: 12, borderRadius: 16, backgroundColor: '#202033', gap: 5, zIndex: 1,
     boxShadow: '0 12px 28px rgba(32, 32, 51, .25)', opacity: slide,
     transform: [{ translateY: slide.interpolate({ inputRange: [0, 1], outputRange: [30, 0] }) }],
   }}>
     {error}
-    <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#B296F5', marginLeft: 4 }} />
-      <Txt accessibilityLiveRegion="polite" style={{ color: 'white', fontWeight: '700', flex: 1 }}>You have unsaved changes</Txt>
-      <Button title="Discard" disabled={busy} compact color="#3C384D" onPress={onDiscard} />
-      <Button title={title} busy={busy} compact color={palette.accent} onPress={onSave} />
+    <View style={{ flexDirection: narrow ? 'column' : 'row', gap: 10, alignItems: narrow ? 'stretch' : 'center' }}>
+      <View style={{ flex: narrow ? undefined : 1, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: palette.soft, marginLeft: 4 }} />
+        <Txt accessibilityLiveRegion="polite" style={{ color: 'white', fontWeight: '700' }}>You have unsaved changes</Txt>
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
+        <Button title="Discard" disabled={busy} compact color="#3C384D" onPress={onDiscard} />
+        <Button title={title} busy={busy} compact color={palette.accent} onPress={onSave} />
+      </View>
     </View>
   </Animated.View>;
 }
@@ -95,12 +106,4 @@ export function SettingsLink({ title, description, onPress }: { title: string; d
   return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={({ pressed }) => ({ flex: 1, minWidth: 0, padding: 20, borderRadius: 14, borderWidth: 1, borderColor: pressed ? palette.primary : palette.line, backgroundColor: pressed ? palette.soft : 'white', gap: 10 })}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Txt style={{ flex: 1, fontSize: 15, fontWeight: '600' }}>{title}</Txt><ArrowUpRight size={17} color={palette.primary} /></View><Txt style={{ fontSize: 13, lineHeight: 21, color: palette.muted }}>{description}</Txt>
   </Pressable>;
-}
-
-export function SettingsSaveBar({ onSave, busy, title = 'Save Changes', children }: { onSave: () => void; busy: boolean; title?: string; children?: ReactNode }) {
-  const palette = usePalette();
-  return <View style={{ borderTopWidth: 1, borderTopColor: palette.line, paddingTop: 12, gap: 8 }}>
-    {children}
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 20 }}><Txt style={{ color: palette.muted, fontSize: 12, flex: 1 }}>Review your changes before saving.</Txt><Button title={title} busy={busy} onPress={onSave} compact style={{ minWidth: 150 }} /></View>
-  </View>;
 }

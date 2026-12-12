@@ -38,3 +38,8 @@ export function signupError(values: { name: string; email: string; password: str
   if (values.password !== values.confirmPassword) return "Passwords do not match.";
   return null;
 }
+export const profileGenders = ["Male", "Female", "Non-binary", "Prefer not to say"] as const;
+
+export function formatContactNumber(value: string) {
+  return value.replace(/[^0-9]/g, "").slice(0, 11);
+}

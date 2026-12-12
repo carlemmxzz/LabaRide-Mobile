@@ -1,12 +1,12 @@
-html[data-walkthrough-slide]:not([data-walkthrough-slide="stack"]) :is([data-testid="welcome-transition"], [data-testid="walkthrough-transition"]) :is([data-testid="welcome-header"], .how-it-works-header) {
+html[data-walkthrough-slide]:not([data-walkthrough-slide^="stack"]) :is([data-testid="welcome-transition"], [data-testid="walkthrough-transition"]) :is([data-testid="welcome-header"], .how-it-works-header) {
   view-transition-name: walkthrough-header;
 }
 
-html[data-walkthrough-slide]:not([data-walkthrough-slide="stack"]) :is([data-testid="welcome-transition"], [data-testid="walkthrough-transition"]) :is([data-testid="welcome-brand"], .how-it-works-brand) {
+html[data-walkthrough-slide]:not([data-walkthrough-slide^="stack"]) :is([data-testid="welcome-transition"], [data-testid="walkthrough-transition"]) :is([data-testid="welcome-brand"], .how-it-works-brand) {
   view-transition-name: walkthrough-brand;
 }
 
-html[data-walkthrough-slide]:not([data-walkthrough-slide="stack"]) :is([data-testid="welcome-transition"], [data-testid="walkthrough-transition"]) :is([data-testid="welcome-sign-in"], .how-it-works-sign-in) {
+html[data-walkthrough-slide]:not([data-walkthrough-slide^="stack"]) :is([data-testid="welcome-transition"], [data-testid="walkthrough-transition"]) :is([data-testid="welcome-sign-in"], .how-it-works-sign-in) {
   view-transition-name: walkthrough-sign-in;
 }
 
@@ -24,6 +24,8 @@ html[data-walkthrough-slide]::view-transition-new(root) {
   mix-blend-mode: normal;
   animation: none;
 }
+
+html[data-walkthrough-slide="stack-return"]::view-transition-old(root) { z-index: 1; }
 
 .how-it-works {
   --how-background: #fff;

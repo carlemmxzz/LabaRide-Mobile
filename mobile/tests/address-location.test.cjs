@@ -21,7 +21,7 @@ function elements(node, type) {
 function harness({ gps, geocode } = {}) {
   let values = { city: 'Old City', latitude: '13.28', longitude: '123.19' }, index = 0;
   const hooks = [], requested = []; let cleanup;
-  const context = { exports: {}, React, styles: {},
+  const context = { exports: {}, React, styles: {}, usePalette: () => ({}),
     coordinates: value => value.latitude && value.longitude ? { latitude: Number(value.latitude), longitude: Number(value.longitude) } : null,
     useState(initial) { const slot = index++; if (!(slot in hooks)) hooks[slot] = initial; return [hooks[slot], value => { hooks[slot] = value; }]; },
     useRef(initial) { const slot = index++; if (!(slot in hooks)) hooks[slot] = { current: initial }; return hooks[slot]; },

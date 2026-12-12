@@ -14,7 +14,7 @@ type WalkthroughRole = {
 export const walkthroughRoles = [
   {
     id: "book-a-service", tab: "Customer", title: "Customer", background: "#2457AD", accent: "#2457AD", soft: "#EDF4FF",
-    action: { label: "Browse shops", href: "/(user)/shops" },
+    action: { label: "Browse shops", href: "/(user)/home" },
     steps: [
       "Choose a shop and service",
       "Book your laundry",

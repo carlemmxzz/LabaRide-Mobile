@@ -168,7 +168,7 @@ export function UserHomeDesign() {
   const chooseLocation = () => { discovery.cancel(); go("add-location"); };
   const viewShop = (shop: Shop) => router.push({ pathname: "/(user)/shops/[id]", params: { id: String(shop.id) } });
   return <Screen back={false}>
-    <View style={[styles.stack, { gap: 16 }]}>
+    <View style={[styles.stack, { gap: 16, paddingBottom: user ? 0 : 56 }]}>
       <View style={[styles.row, { alignItems: "flex-start", gap: width < 360 ? 8 : 16 }]}>
         <View style={styles.grow}>
           {width < 1024 ? <View testID="customer-mobile-brand" accessible accessibilityLabel="LabaRide" style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48 }}>
